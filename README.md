@@ -80,7 +80,7 @@ npx wrangler deploy --config wrangler.cleanup.toml
 
 O Worker de manutenção usa o mesmo binding `DB`. Faça redeploy de ambos após
 alterar o ID do banco. As chamadas API usam a mesma origem do Pages; não configure
-URL do Render nem Ollama.
+URL do Render.
 
 Os planos gratuitos têm cotas e limites sujeitos a mudança. O limite do Pages,
 do D1, do Workers e a disponibilidade dos modelos gratuitos podem interromper
@@ -111,9 +111,10 @@ pip install -r requirements.txt
 python -m unittest -v
 ```
 
-O build de Pages usa Node.js 22. O Flask (`app.py`) e a integração Ollama (`local_ai.py`) permanecem apenas como
-referência e para testes locais do backend antigo; a publicação Pages usa
-`functions/` e não depende de Flask, Render, Ollama ou de um computador ligado.
+O build de Pages usa Node.js 22. O Flask (`app.py`) permanece para testes locais
+de recursos não relacionados à IA. A conversa com personagens usa a integração
+OpenRouter na implantação Cloudflare Pages. A publicação usa `functions/` e
+não depende de Flask, Render ou de um computador ligado.
 
 ## Arquivos principais
 

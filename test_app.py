@@ -1,5 +1,4 @@
 """Testes rápidos: python -m unittest -v"""
-import json
 import os
 import time
 import unittest
@@ -10,7 +9,6 @@ import app as appmod
 import chat
 import escuta
 import logic
-import local_ai
 
 
 class Testes(unittest.TestCase):
@@ -70,149 +68,11 @@ class Testes(unittest.TestCase):
         self.assertTrue(r["risk"])
         self.assertIn("188", r["reply"])
 
-    def test_responder_usa_ia_local(self):
-        with (
-            patch("app.local_ai.assunto_permitido", side_effect=[True, True]) as assunto,
-            patch("app.local_ai.responder", return_value="Estou aqui para ouvir.") as responder_ia,
-        ):
-            r = self.post("/api/responder", {
-                "ch": 1, "role": "estudante", "text": "Estou preocupado com as provas.",
-                "msgs": [{"w": "bot", "t": "Pode me contar."}],
-            })
-        self.assertEqual(r, {"text": "Estou aqui para ouvir."})
-        responder_ia.assert_called_once_with(
-            1, "estudante", "Estou preocupado com as provas.",
-            [{"w": "bot", "t": "Pode me contar."}],
-        )
-        self.assertEqual(assunto.call_count, 2)
-
-    def test_responder_recusa_assunto_fora_do_escopo_sem_gerar(self):
-        with (
-            patch("app.local_ai.assunto_permitido", return_value=False),
-            patch("app.local_ai.responder") as responder_ia,
-        ):
-            r = self.post("/api/responder", {
-                "ch": 0, "role": "estudante", "text": "Qual é a capital da França?"
-            })
-        self.assertTrue(r["off_topic"])
-        self.assertIn("saúde mental", r["text"])
-        responder_ia.assert_not_called()
-
-    def test_responder_bloqueia_falha_do_classificador(self):
-        with (
-            patch("app.local_ai.assunto_permitido", side_effect=local_ai.LocalAIError),
-            patch("app.local_ai.responder") as responder_ia,
-        ):
-            response = self.c.post("/api/responder", json={
-                "ch": 0, "role": "estudante", "text": "Estou ansioso."
-            })
-        self.assertEqual(response.status_code, 503)
-        responder_ia.assert_not_called()
-
-    @patch("local_ai.urlopen")
-    def test_classificador_ollama_usa_json_e_historico(self, urlopen):
-        response = urlopen.return_value.__enter__.return_value
-        response.read.return_value = json.dumps({
-            "message": {"content": '{"allowed": false}'}
-        }).encode()
-        permitido = local_ai.assunto_permitido(
-            "Qual é a capital da França?",
-            [{"w": "me", "t": "Tenho me sentido triste."}],
-        )
-        chamada = urlopen.call_args.args[0]
-        payload = json.loads(chamada.data)
-        dados = json.loads(payload["messages"][1]["content"])
-        self.assertFalse(permitido)
-        self.assertEqual(payload["format"], "json")
-        self.assertIn("allowed", payload["messages"][0]["content"])
-        self.assertEqual(dados["mensagem_atual"], "Qual é a capital da França?")
-        self.assertEqual(dados["historico_recente"][0]["content"], "Tenho me sentido triste.")
-
-    @patch("local_ai.urlopen")
-    def test_classificador_permite_referencia_curta_com_contexto_emocional(self, urlopen):
-        response = urlopen.return_value.__enter__.return_value
-        response.read.return_value = json.dumps({
-            "message": {"content": '{"allowed": true}'}
-        }).encode()
-        historico = [
-            {"w": "me", "t": "Tenho ficado ansioso com as provas."},
-            {"w": "bot", "t": "O que costuma passar pela sua cabeça?"},
-        ]
-        permitido = local_ai.assunto_permitido("Isso acontece toda noite.", historico)
-        chamada = urlopen.call_args.args[0]
-        payload = json.loads(chamada.data)
-        dados = json.loads(payload["messages"][1]["content"])
-        self.assertTrue(permitido)
-        self.assertIn("referências curtas e naturais", payload["messages"][0]["content"])
-        self.assertEqual(dados["mensagem_atual"], "Isso acontece toda noite.")
-        self.assertEqual(len(dados["historico_recente"]), 2)
-
-    @patch("local_ai.urlopen")
-    def test_classificador_falha_fechado_com_json_invalido(self, urlopen):
-        response = urlopen.return_value.__enter__.return_value
-        response.read.return_value = b'{"message":{"content":"talvez"}}'
-        with self.assertRaises(local_ai.LocalAIError):
-            local_ai.assunto_permitido("Estou preocupado.")
-
-    def test_responder_substitui_resposta_fora_do_escopo(self):
-        with (
-            patch("app.local_ai.assunto_permitido", side_effect=[True, False]),
-            patch("app.local_ai.responder", return_value="A capital da França é Paris."),
-        ):
-            r = self.post("/api/responder", {
-                "ch": 0, "role": "estudante", "text": "Estou nervoso."
-            })
-        self.assertTrue(r["off_topic"])
-        self.assertIn("saúde mental", r["text"])
-
-    @patch("app.local_ai.responder")
-    def test_responder_nao_chama_ia_para_mensagem_de_risco(self, responder_ia):
-        r = self.post("/api/responder", {
-            "ch": 0, "role": "estudante", "text": "Não quero mais viver."
-        })
-        self.assertTrue(r["risk"])
-        self.assertIn("188", r["text"])
-        responder_ia.assert_not_called()
-
-    def test_responder_informa_ollama_indisponivel(self):
-        with (
-            patch("app.local_ai.assunto_permitido", return_value=True),
-            patch("app.local_ai.responder", side_effect=local_ai.LocalAIError) as responder_ia,
-        ):
-            response = self.c.post("/api/responder", json={
-                "ch": 0, "role": "estudante", "text": "Estou nervoso."
-            })
-        self.assertEqual(response.status_code, 503)
-        self.assertIn("Ollama", response.get_json()["error"])
-        responder_ia.assert_called_once()
-
-    @patch("local_ai.urlopen")
-    def test_ollama_recebe_historico_e_mensagem_atual(self, urlopen):
-        response = urlopen.return_value.__enter__.return_value
-        response.read.return_value = json.dumps({
-            "message": {"content": "Estou aqui para ouvir."}
-        }).encode()
-        resposta = local_ai.responder(
-            0, "estudante", "Estou preocupado.",
-            [{"w": "bot", "t": "Pode me contar."}],
-        )
-        chamada = urlopen.call_args.args[0]
-        payload = json.loads(chamada.data)
-        self.assertEqual(resposta, "Estou aqui para ouvir.")
-        self.assertEqual(chamada.full_url, "http://127.0.0.1:11434/api/chat")
-        self.assertEqual(payload["model"], "llama3.2")
-        self.assertFalse(payload["stream"])
-        self.assertEqual(payload["messages"][-2]["content"], "Pode me contar.")
-        self.assertEqual(payload["messages"][-1], {
-            "role": "user", "content": "Estou preocupado."
-        })
-        urlopen.assert_called_once_with(unittest.mock.ANY, timeout=45)
+    def test_backend_flask_nao_expoe_rota_legada_da_ia(self):
+        response = self.c.post("/api/responder", json={"text": "Estou nervoso."})
+        self.assertEqual(response.status_code, 404)
 
     def test_entradas_invalidas(self):
-        response = self.c.post("/api/responder", json={
-            "ch": 99, "role": "??", "msgs": "lixo", "n": "a"
-        })
-        self.assertEqual(response.status_code, 400)
         self.assertEqual(self.c.post("/api/reflexao", data="nao-json").status_code, 200)
 
     def test_reflexao_seguranca(self):

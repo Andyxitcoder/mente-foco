@@ -7,7 +7,6 @@ from flask import Flask, jsonify, render_template, request
 import chat
 import escuta
 import logic
-import local_ai
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 64 * 1024  # corpo máximo de 64 KB
@@ -96,45 +95,6 @@ def moderar():
     if r["risk"]:
         r["reply"] = logic.RISKMSG
     return jsonify(r)
-
-
-@app.post("/api/responder")
-def responder():
-    d = _dados()
-    ch, role = _persona(d), _papel(d)
-    texto = d.get("text")
-    if not isinstance(texto, str) or not texto.strip():
-        return jsonify({"error": "A mensagem precisa ser texto."}), 400
-    texto = texto.strip()[:MAX_MSG]
-    moderacao = logic.moderar(texto)
-    if moderacao["blocked"]:
-        return jsonify({"error": "Mensagem bloqueada pela moderação."}), 400
-    if moderacao["risk"]:
-        return jsonify({"text": logic.RISKMSG, "risk": True})
-    try:
-        if not local_ai.assunto_permitido(texto, d.get("msgs")):
-            return jsonify({"text": logic.OFFTOPICMSG, "off_topic": True})
-        resposta = local_ai.responder(ch, role, texto, d.get("msgs"))
-    except local_ai.LocalAIError:
-        return jsonify({
-            "error": "A IA local está indisponível. Verifique se o Ollama está ativo e tente novamente."
-        }), 503
-    moderacao_resposta = logic.moderar(resposta)
-    if moderacao_resposta["blocked"]:
-        return jsonify({"error": "A resposta gerada não passou pela moderação."}), 503
-    if moderacao_resposta["risk"]:
-        return jsonify({"text": logic.RISKMSG, "risk": True})
-    historico = d.get("msgs") if isinstance(d.get("msgs"), list) else []
-    try:
-        if not local_ai.assunto_permitido(
-            resposta, [*historico, {"w": "me", "t": texto}]
-        ):
-            return jsonify({"text": logic.OFFTOPICMSG, "off_topic": True})
-    except local_ai.LocalAIError:
-        return jsonify({
-            "error": "Não foi possível validar o assunto da resposta. Tente novamente."
-        }), 503
-    return jsonify({"text": resposta})
 
 
 @app.post("/api/reflexao")
