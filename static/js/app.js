@@ -2,18 +2,22 @@
 // Aqui só ficam a tela, a voz do navegador (Web Speech API) e a memória da aba.
 const $=s=>document.querySelector(s);
 let CH=[],CFG=null;
-const S={ch:0,role:"estudante",id:"",msgs:[],voice:true,busy:false,on:false,n:0,ctx:null};
+const S={ch:0,role:"estudante",id:"",token:"",msgs:[],voice:true,busy:false,on:false,n:0,ctx:null,
+ human:false,lastSeq:0,seen:new Set(),poll:null,queuePoll:null,pollBusy:false,pollWarn:false};
 
-async function api(path,body){
- const r=await fetch(path,body===undefined?{}:{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+async function api(path,body,headers={}){
+ const options={cache:"no-store",headers:{...headers}};
+ if(body!==undefined){options.method="POST";options.headers["Content-Type"]="application/json";options.body=JSON.stringify(body)}
+ const r=await fetch(path,options);
  if(!r.ok)throw new Error(r.status);return r.json()}
 
 // ---------- elenco
 function buildCast(){
  const cast=$(".cast");
  CH.forEach((c,i)=>{const b=document.createElement("button");b.className="pick";b.style.setProperty("--c",c.c);b.setAttribute("aria-pressed",i===S.ch);
-  b.innerHTML=`<div class="panel"><img alt="Personagem ${c.n}"></div><b></b><span></span>`;
-  b.querySelector("img").src=c.img;b.querySelector("b").textContent=c.n;b.querySelector("span").textContent=c.t;
+  const panel=document.createElement("div"),img=document.createElement("img"),name=document.createElement("b"),tag=document.createElement("span");
+  panel.className="panel";img.alt=`Personagem ${c.n}`;img.src=c.img;name.textContent=c.n;tag.textContent=c.t;
+  panel.append(img);b.append(panel,name,tag);
   b.onclick=()=>{S.ch=i;cast.querySelectorAll(".pick").forEach((x,j)=>x.setAttribute("aria-pressed",j===i))};cast.append(b)})}
 
 (async()=>{
@@ -22,29 +26,115 @@ function buildCast(){
  buildCast();initMic();if(location.hash)fromHash()})();
 
 // ---------- utilidades da conversa
-function uid(){return (crypto.randomUUID?crypto.randomUUID():String(Math.random()).slice(2)+Date.now()).replace(/-/g,"").slice(0,8)}
-function mem(){$("#mem").textContent=`Na memória agora: ${S.msgs.length} mensagem${S.msgs.length==1?"":"s"}`}
+function mem(){$("#mem").textContent=S.human?"Chat temporário entre colegas":"Conversa com personagem"}
 function add(w,t){S.msgs.push({w,t});const d=document.createElement("div");d.className="b "+w;d.textContent=t;$("#log").append(d);$("#log").scrollTop=1e5;mem()}
 function sys(t){const d=document.createElement("div");d.className="sys";d.textContent=t;$("#log").append(d);$("#log").scrollTop=1e5}
 
 function say(t){if(!S.voice||!("speechSynthesis"in window))return;speechSynthesis.cancel();const c=CH[S.ch],u=new SpeechSynthesisUtterance(t.replace(/\b[kK]{3,}\b/g,"ha ha ha"));u.lang="pt-BR";
- const v=speechSynthesis.getVoices().find(v=>/pt[-_]BR/i.test(v.lang));if(v)u.voice=v;u.pitch=c.p;u.rate=c.r;
+ const v=speechSynthesis.getVoices().find(v=>/pt[-_]BR/i.test(v.lang));if(v)u.voice=v;u.pitch=S.human?1:c.p;u.rate=S.human?1:c.r;
  u.onstart=()=>$("#stage").classList.add("speaking");u.onend=u.onerror=()=>$("#stage").classList.remove("speaking");speechSynthesis.speak(u)}
 
 // ---------- fluxo da conversa
 document.querySelectorAll("[data-role]").forEach(b=>b.onclick=()=>start(b.dataset.role));
-function start(role){if(!CH.length)return;S.role=role;S.msgs=[];S.id=uid();S.on=false;S.n=0;const c=CH[S.ch];
- $("#sala").hidden=false;$("#live").hidden=true;$("#fim").hidden=true;$("#fila").hidden=false;$("#risk").hidden=true;$("#log").textContent="";
- $("#idl").textContent=`ID temporário: ${S.id} · ${role==="estudante"?"Estudante":"Ouvinte"}`;mem();
- $("#filat").textContent="Preparando as mensagens automáticas…";
+document.querySelectorAll("[data-bot-role]").forEach(b=>b.onclick=()=>startCharacter(b.dataset.botRole));
+function stopPolling(){clearInterval(S.poll);clearInterval(S.queuePoll);S.poll=S.queuePoll=null}
+function clearSession(){stopPolling();S.msgs=[];S.id="";S.token="";S.on=false;S.human=false;S.lastSeq=0;S.seen.clear();S.n=0;S.pollBusy=false;S.pollWarn=false}
+async function start(role){
+ if(!CH.length||S.on||S.token)return;clearSession();S.role=role;S.busy=false;rated=0;paint(0);
+ document.querySelectorAll(".star").forEach(s=>s.disabled=false);
+ $("#home").hidden=true;$("#sala").hidden=false;$("#live").hidden=true;$("#fim").hidden=true;$("#fila").hidden=false;$("#risk").hidden=true;$("#log").textContent="";
+ $("#filad").textContent="";$("#usarPersonagem").hidden=true;$("#cancelarFila").hidden=false;
+ $("#filat").textContent="Procurando alguém para conversar…";
  $("#sala").scrollIntoView({behavior:matchMedia("(prefers-reduced-motion:reduce)").matches?"auto":"smooth"});
- "speechSynthesis"in window&&speechSynthesis.getVoices();
- const ab=api("/api/abertura",{ch:S.ch,role,ctx:S.ctx}).then(r=>r.text).catch(()=>"");
- ab.then(o=>{ $("#fila").hidden=true;$("#live").hidden=false;$("#stage").style.setProperty("--c",c.c);$("#simg").src=c.img;$("#who").textContent=c.n;S.on=true;
-  if(S.ctx&&S.ctx.safety&&role==="estudante")$("#risk").hidden=false;if(o){add("bot",o);say(o)}$("#inp").focus()})}
-
+ try{
+  const r=await api("/api/chat/entrar",{role});S.id=r.id;S.token=r.token;
+  $("#idl").textContent=`ID temporário: ${S.id.slice(0,8)} · ${role==="estudante"?"Estudante":"Ouvinte"}`;
+  "speechSynthesis"in window&&speechSynthesis.getVoices();
+  S.queuePoll=setInterval(checkQueue,1000);await checkQueue();
+ }catch(e){$("#filat").textContent="Não foi possível entrar na fila. Tente novamente.";$("#filad").textContent="Verifique a conexão e tente iniciar outra conversa."}
+}
+async function startCharacter(role){
+ if(!CH.length||S.on||S.token)return;clearSession();S.role=role;S.busy=false;rated=0;paint(0);
+ document.querySelectorAll(".star").forEach(s=>s.disabled=false);
+ $("#home").hidden=true;$("#sala").hidden=false;$("#live").hidden=false;$("#fim").hidden=true;
+ $("#fila").hidden=true;$("#risk").hidden=true;$("#log").textContent="";
+ await openCharacterChat(role)
+}
+async function checkQueue(){
+ if(!S.token)return;try{
+  const state=await api("/api/chat/status",undefined,{"X-Token":S.token});
+  if(state.estado==="fila"){
+   $("#filat").textContent="Procurando um colega para conversar…";
+   $("#filad").textContent=`Sua posição na fila: ${state.posicao_fila}.`;
+  }else if(state.estado==="pareado"){
+   clearInterval(S.queuePoll);S.queuePoll=null;openHumanChat();
+  }else if(state.estado==="sem_par"){
+   clearInterval(S.queuePoll);S.queuePoll=null;$("#filat").textContent="Ainda não há colega disponível.";
+   $("#filad").textContent="Você pode esperar ou conversar com um personagem.";
+   $("#usarPersonagem").hidden=false;$("#cancelarFila").hidden=false;
+  }else if(state.estado==="encerrada"){otherEnded()}
+ }catch(e){clearInterval(S.queuePoll);S.queuePoll=null;$("#filat").textContent="Não foi possível consultar a fila.";
+  $("#filad").textContent="Verifique sua conexão. Você pode cancelar e tentar novamente."}
+}
+function openHumanChat(){
+ S.human=true;S.on=true;S.lastSeq=0;S.seen.clear();S.pollWarn=false;$("#fila").hidden=true;$("#live").hidden=false;
+ $("#stage").classList.add("human");$("#stage").style.setProperty("--c","#B8EBD3");$("#simg").hidden=true;
+ $("#who").textContent=S.role==="estudante"?"Colega ouvinte":"Colega estudante";mem();
+ $("#log").textContent="";S.poll=setInterval(pollMessages,1500);pollMessages();$("#inp").focus()
+}
+$("#cancelarFila").onclick=async()=>{
+ if(S.token){try{await api("/api/chat/sair-da-fila",{token:S.token})}catch(e){$("#filad").textContent="Não foi possível confirmar o cancelamento. Verifique a conexão e tente novamente.";return}}
+ clearSession();$("#sala").hidden=true;$("#home").hidden=false;$("#home").scrollIntoView({behavior:"smooth"})
+};
+async function openCharacterChat(role){
+ S.role=role;S.human=false;S.on=true;S.msgs=[];S.n=0;$("#fila").hidden=true;$("#live").hidden=false;
+ $("#stage").classList.remove("human");$("#simg").hidden=false;
+ const c=CH[S.ch];$("#stage").style.setProperty("--c",c.c);$("#simg").src=c.img;$("#who").textContent=c.n;
+ $("#idl").textContent="Conversa com personagem";mem();
+ try{
+  const o=(await api("/api/abertura",{ch:S.ch,role,ctx:S.ctx})).text;
+  if(S.ctx&&S.ctx.safety&&role==="estudante")$("#risk").hidden=false;
+  add("bot",o);say(o);$("#inp").focus()
+ }catch(e){sys("Não foi possível iniciar a conversa com o personagem.")}
+}
+$("#usarPersonagem").onclick=async()=>{
+ const token=S.token;try{if(token)await api("/api/chat/sair-da-fila",{token})}catch(e){$("#filad").textContent="Não foi possível sair da fila. Tente cancelar e novamente." ;return}
+ S.token="";S.id="";await openCharacterChat(S.role)
+};
+function renderHuman(msg,advance=true){
+ if(advance)S.lastSeq=Math.max(S.lastSeq,msg.seq);if(S.seen.has(msg.seq))return;S.seen.add(msg.seq);
+ const own=msg.de===S.id;add(own?"me":"bot",msg.t);if(!own)say(msg.t)
+}
+async function pollMessages(){
+ if(!S.token||!S.human||!S.on||S.pollBusy)return;S.pollBusy=true;
+ try{
+  const headers={"X-Token":S.token};
+  const state=await api("/api/chat/status",undefined,headers);
+  if(state.estado==="encerrada"){otherEnded();return}
+  if(!S.token||!S.on)return;
+  const r=await api(`/api/chat/mensagens?depois=${S.lastSeq}`,undefined,headers);
+  r.mensagens.forEach(renderHuman);S.pollWarn=false
+ }catch(e){if(e.message==="409"||e.message==="401")otherEnded();else if(!S.pollWarn){sys("Sem conexão para receber mensagens. Tentando novamente.");S.pollWarn=true}}
+ finally{S.pollBusy=false}
+}
+function otherEnded(){
+ if(!S.on&&$("#fim").hidden)return;
+ stopPolling();S.on=false;$("#live").hidden=true;$("#fila").hidden=true;$("#fim").hidden=false;
+ $("#fimt").textContent="Seu colega encerrou a conversa.";
+ $("#obg").textContent="A conversa foi apagada do servidor.";
+ $("#inp").value="";$("#log").textContent="";S.msgs=[];S.token="";S.id="";S.human=false;S.seen.clear();$("#novo").hidden=false;$(".star").focus()
+ S.ctx=null;rated=0;paint(0);document.querySelectorAll(".star").forEach(s=>s.disabled=false)
+}
 async function send(raw){const t=raw.trim();if(!t||S.busy||!S.on)return;S.busy=true;
  try{
+  if(S.human){
+   let r;try{r=await api("/api/chat/enviar",{token:S.token,text:t})}catch(e){
+    if(e.message==="401")otherEnded();else sys(e.message==="429"?"Aguarde um segundo antes de enviar outra mensagem.":"Não foi possível enviar. Tente novamente.");return}
+   if(r.blocked){sys("Mensagem bloqueada: ofensas e xingamentos não são enviados aqui. Reescreva sem xingar.");return}
+   $("#inp").value="";renderHuman({seq:r.seq,de:S.id,t,ts:Date.now()/1000},false);
+   if(r.risk){$("#risk").hidden=false;add("bot",r.reply);say(r.reply)}
+   return
+  }
   let m;try{m=await api("/api/moderar",{text:t})}catch(e){sys("Sem conexão com o servidor. Tente de novo.");return}
   if(m.blocked){sys("Mensagem bloqueada: ofensas e xingamentos não são enviados aqui. Reescreva sem xingar.");return}
   $("#inp").value="";add("me",t);
@@ -68,15 +158,28 @@ $("#mic").onclick=()=>{"speechSynthesis"in window&&speechSynthesis.cancel();
 $("#vz").onclick=()=>{S.voice=!S.voice;$("#vz").setAttribute("aria-pressed",S.voice);$("#vz").textContent="Voz alta: "+(S.voice?"ligada":"desligada");if(!S.voice)speechSynthesis.cancel()};
 
 // ---------- encerramento: apaga tudo
-$("#end").onclick=()=>{"speechSynthesis"in window&&speechSynthesis.cancel();if(rec&&on)rec.stop();
- S.msgs.length=0;S.id="";S.on=false;S.ctx=null;$("#log").textContent="";$("#inp").value="";mem();$("#idl").textContent="ID temporário apagado";
- $("#live").hidden=true;$("#fim").hidden=false;$("#obg").textContent="";$("#novo").hidden=true;rated=0;paint(0)};
+$("#end").onclick=async()=>{
+ "speechSynthesis"in window&&speechSynthesis.cancel();if(rec&&on)rec.stop();
+ let deleted=true;
+ if(S.token){try{await api("/api/chat/encerrar",{token:S.token})}catch(e){deleted=false}}
+ clearSession();S.ctx=null;$("#stage").classList.remove("human");$("#simg").hidden=false;
+ $("#log").textContent="";$("#inp").value="";$("#idl").textContent="ID temporário apagado";$("#mem").textContent="Conversa encerrada";
+ $("#live").hidden=true;$("#fila").hidden=true;$("#fim").hidden=false;$("#fimt").textContent=deleted?"Conversa apagada.":"Sessão local encerrada.";
+ $("#obg").textContent=deleted?"":"Não foi possível confirmar a exclusão no servidor. Verifique a conexão.";
+ $("#novo").hidden=true;rated=0;paint(0);document.querySelectorAll(".star").forEach(s=>s.disabled=false)};
 let rated=0;
 function paint(n){document.querySelectorAll(".star").forEach((s,i)=>{s.textContent=i<n?"★":"☆"})}
 (function(){const w=$("#stars");for(let i=1;i<=5;i++){const b=document.createElement("button");b.className="star";b.textContent="☆";b.setAttribute("aria-label",i+(i==1?" estrela":" estrelas"));
  b.onmouseenter=()=>{if(!rated)paint(i)};b.onmouseleave=()=>{if(!rated)paint(0)};
- b.onclick=()=>{rated=i;paint(i);$("#obg").textContent=`Obrigado! Você deu ${i} de 5. A avaliação é anônima: sem nome e sem ID.`;$("#novo").hidden=false};w.append(b)}})();
-$("#novo").onclick=()=>{$("#sala").hidden=true;scrollTo({top:0})};
+ b.onclick=async()=>{if(rated)return;try{await api("/api/chat/avaliar",{nota:i});rated=i;paint(i);$("#obg").textContent=`Obrigado! Você deu ${i} de 5. A avaliação é anônima: sem nome e sem ID.`;$("#novo").hidden=false;document.querySelectorAll(".star").forEach(s=>s.disabled=true)}
+  catch(e){$("#obg").textContent="Não foi possível registrar a avaliação. Tente novamente."}};w.append(b)}})();
+$("#novo").onclick=()=>{$("#sala").hidden=true;$("#home").hidden=false;scrollTo({top:0})};
+addEventListener("pagehide",()=>{
+ if(S.token&&navigator.sendBeacon){
+  const body=new Blob([JSON.stringify({token:S.token})],{type:"application/json"});
+  navigator.sendBeacon("/api/chat/encerrar",body)
+ }
+});
 
 // ---------- espaço de reflexão (perguntas do servidor; pontuação feita no servidor)
 let A={},st=-1,R=null;

@@ -15,20 +15,38 @@ def norm(t: str) -> str:
 
 # ------------------------------------------------------------- moderação
 ABUSE = re.compile(
-    r"(^|[^a-z])(idiota|imbecil|retardad[oa]|babaca|otari[oa]|fdp|desgracad[oa]|"
-    r"merda|porra|caralho|vagabund[oa]|cretino|trouxa|viado|sapatao|mongol|"
-    r"vai se f[ou]+der|cala a boca|odeio voce)(?![a-z])"
+    r"(^|[^a-z])(idiota|imbecil|retardad[oa]|babaca|otari[oa]|fdp|"
+    r"filh[oa] da puta|filh[oa] da mae|desgracad[oa]|merda|porra|caralho|"
+    r"vagabund[oa]|cretin[oa]|troux[ao]|arrombado|corno|burro|anta|jumento|"
+    r"bosta|lixo|puta|puto|cuz[aã]o|inutil|fracassad[oa]|ridicul[oa]|"
+    r"patetic[oa]|nojent[oa]|escrot[oa]|canalha|piranha|safad[oa]|"
+    r"viado|bicha|boiol[ao]|traveco|sapat[aã]o|mongol|aleijad[oa]|debil mental|"
+    r"preto imundo|negro imundo|preto de merda|negro de merda|"
+    r"macaco imundo|macaco nojento|crioulo|"
+    r"gay de merda|lesbica de merda|volta pro armario|"
+    r"volta pro seu pais|volta para o seu pais|estrangeiro imundo|"
+    r"estrangeiro de merda|imigrante nojento|gringo de merda|"
+    r"vai se f[ou]+der|vai se lascar|vai tomar no (seu )?cu|"
+    r"vai pra merda|vai a merda|vai pro inferno|vai para o inferno|"
+    r"vai pro caralho|vai pra puta que pariu|vai a puta que pariu|"
+    r"puta que pariu|vtnc|vsf|pqp|cala a boca|odeio voce|voce e um lixo|"
+    r"nao presta|nao serve pra nada|nao serve para nada|"
+    r"ninguem gosta de voce|ninguem te suporta|ninguem te quer|"
+    r"ninguem liga pra voce|some daqui|quem te aguenta)(?![a-z])"
 )
 SELF = re.compile(r"(me sinto|eu sou|sou|me acho)\s+(um|uma)?\s*$")
 RISK = re.compile(
-    r"(quero morrer|me matar|suicid|nao quero mais viver|nao aguento mais viver|"
+    r"(quero morrer|(?:vou|quero|penso em|pensando em) me matar|"
+    r"nao quero mais viver|nao aguento mais viver|"
     r"tirar (a )?minha vida|acabar com (tudo|minha vida)|me machucar|me cortar|"
-    r"automutila|sumir pra sempre|melhor sem mim|nao tenho motivo pra viver|"
+    r"automutila|quero sumir|sumir pra sempre|nao quero existir|nao quero mais existir|"
+    r"pensando em suicid\w*|ideacao suicid\w*|melhor sem mim|nao tenho motivo pra viver|"
     r"overdose|estou em perigo|nao estou segur[oa]|preciso de ajuda urgente)"
 )
 RISKMSG = (
     "Sinto muito que esteja tão difícil. Você não está sozinho. Ligue agora para "
-    "o 188, o CVV, gratuito e 24 horas, ou fale com um adulto de confiança."
+    "o 188, o CVV, gratuito e 24 horas, ou converse por chat em cvv.org.br. "
+    "Se puder, fale também com um adulto de confiança."
 )
 
 
@@ -42,8 +60,16 @@ def ofensivo(n: str) -> bool:
 
 
 def moderar(texto: str) -> dict:
-    n = norm(texto)
-    return {"blocked": ofensivo(n), "risk": bool(RISK.search(n))}
+    n = norm(texto).translate(str.maketrans({
+        "1": "i", "0": "o", "3": "e", "4": "a", "5": "s", "7": "t",
+        "@": "a", "$": "s",
+    }))
+    n = re.sub(r"(?<=[a-z])[^a-z\s]+(?=[a-z])", "", n)
+    compacto = re.sub(r"([a-z])\1+", r"\1", n)
+    return {
+        "blocked": ofensivo(n) or ofensivo(compacto),
+        "risk": bool(RISK.search(n) or RISK.search(compacto)),
+    }
 
 
 # ----------------------------------------------------------- personagens

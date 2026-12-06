@@ -1,14 +1,15 @@
-"""Mente em Foco: servidor Flask.
+"""Mente em Foco: servidor Flask e conversas temporárias em memória."""
+import logging
 
-O servidor é stateless e não registra o conteúdo das conversas: tudo que a
-pessoa escreve vive só na memória da aba do navegador.
-"""
 from flask import Flask, jsonify, render_template, request
 
+import chat
 import logic
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 64 * 1024  # corpo máximo de 64 KB
+logging.getLogger("werkzeug").disabled = True
+logging.getLogger("gunicorn.access").disabled = True
 
 MAX_MSG = 400            # mesmo limite do campo de texto
 
@@ -17,6 +18,11 @@ MAX_MSG = 400            # mesmo limite do campo de texto
 def sem_cache(resp):
     resp.headers["Cache-Control"] = "no-store"
     return resp
+
+
+@app.before_request
+def limpar_chat_inativo():
+    chat.limpar_inativos()
 
 
 def _dados():
@@ -31,6 +37,12 @@ def _persona(d):
 
 def _papel(d):
     return "ouvinte" if d.get("role") == "ouvinte" else "estudante"
+
+
+def _token(d=None):
+    d = d or {}
+    value = request.headers.get("X-Token") or d.get("token")
+    return value if isinstance(value, str) else ""
 
 
 @app.get("/")
@@ -78,6 +90,104 @@ def responder():
 @app.post("/api/reflexao")
 def reflexao():
     return jsonify(logic.resultado(_dados().get("answers")))
+
+
+@app.post("/api/chat/entrar")
+def chat_entrar():
+    papel = _dados().get("role")
+    if papel not in ("estudante", "ouvinte"):
+        return jsonify({"error": "Escolha estudante ou ouvinte."}), 400
+    dados = chat.entrar(papel)
+    return jsonify({k: dados[k] for k in ("id", "token", "papel")})
+
+
+@app.get("/api/chat/status")
+def chat_status():
+    estado = chat.status(_token())
+    if estado is None:
+        return jsonify({"error": "Token inválido."}), 401
+    return jsonify(estado)
+
+
+@app.post("/api/chat/enviar")
+def chat_enviar():
+    dados = _dados()
+    token = _token(dados)
+    if not chat.token_valido(token):
+        return jsonify({"error": "Token inválido."}), 401
+    texto = dados.get("text")
+    if not isinstance(texto, str):
+        return jsonify({"error": "A mensagem precisa ser texto."}), 400
+    texto = texto[:MAX_MSG].strip()
+    if not texto:
+        return jsonify({"error": "A mensagem não pode estar vazia."}), 400
+
+    moderacao = logic.moderar(texto)
+    if moderacao["blocked"]:
+        return jsonify({"blocked": True})
+
+    resultado = chat.enviar(token, texto)
+    if resultado is None:
+        return jsonify({"error": "Token inválido."}), 401
+    if resultado.get("erro") == "limite":
+        return jsonify({"error": "Aguarde um segundo antes de enviar outra mensagem."}), 429
+    if resultado.get("erro") == "encerrada":
+        return jsonify({"error": "A conversa foi encerrada."}), 409
+    resposta = {"seq": resultado["seq"]}
+    if moderacao["risk"]:
+        resposta.update({"risk": True, "reply": logic.RISKMSG})
+    return jsonify(resposta)
+
+
+@app.get("/api/chat/mensagens")
+def chat_mensagens():
+    token = _token()
+    try:
+        depois = int(request.args.get("depois", "0"))
+        if depois < 0:
+            raise ValueError
+    except ValueError:
+        return jsonify({"error": "Sequência inválida."}), 400
+    resultado = chat.mensagens(token, depois)
+    if resultado is None:
+        return jsonify({"error": "Token inválido."}), 401
+    if resultado.get("erro") == "encerrada":
+        return jsonify({"error": "A conversa foi encerrada."}), 409
+    return jsonify(resultado)
+
+
+@app.post("/api/chat/encerrar")
+def chat_encerrar():
+    resultado = chat.encerrar(_token(_dados()))
+    if resultado is None:
+        return jsonify({"error": "Token inválido."}), 401
+    return jsonify(resultado)
+
+
+@app.post("/api/chat/sair-da-fila")
+def chat_sair_da_fila():
+    if not chat.sair_da_fila(_token(_dados())):
+        return jsonify({"error": "Token inválido ou sessão já pareada."}), 401
+    return jsonify({"ok": True})
+
+
+@app.post("/api/chat/avaliar")
+def chat_avaliar():
+    nota = _dados().get("nota")
+    if isinstance(nota, bool) or not isinstance(nota, int) or not 1 <= nota <= 5:
+        return jsonify({"error": "A nota deve ser um inteiro entre 1 e 5."}), 400
+    with chat.lock:
+        chat.avaliacoes["soma"] += nota
+        chat.avaliacoes["quantidade"] += 1
+    return jsonify({"ok": True})
+
+
+@app.get("/api/chat/avaliacao")
+def chat_avaliacao():
+    with chat.lock:
+        quantidade = chat.avaliacoes["quantidade"]
+        media = chat.avaliacoes["soma"] / quantidade if quantidade else None
+    return jsonify({"media": media, "quantidade": quantidade})
 
 
 if __name__ == "__main__":

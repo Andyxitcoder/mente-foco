@@ -1,6 +1,10 @@
 # Mente em Foco (Flask)
 
-Rede anônima de apoio emocional entre colegas. As conversas usam mensagens automáticas predefinidas; não há integração com serviços de IA.
+MVP de apoio emocional anônimo entre colegas. A pessoa entra como estudante
+(busca apoio) ou ouvinte (oferece apoio); o servidor pareia os papéis por ordem
+de chegada. Akiles, André e Ytalo também podem ser escolhidos diretamente:
+eles usam o fluxo de mensagens predefinidas já existente, sem IA generativa ou
+serviços externos.
 
 ## Rodar
 
@@ -14,15 +18,54 @@ python app.py               # http://localhost:5000
 
 | Arquivo | O que faz |
 |---|---|
-| `app.py` | Rotas Flask (`/api/moderar`, `/api/responder`, `/api/reflexao`, `/api/abertura`, `/api/config`) |
+| `app.py` | Rotas Flask do chat, moderação, reflexão e personagens |
+| `chat.py` | Fila FIFO, sessões temporárias, cifragem Fernet e limpeza de inatividade |
 | `logic.py` | Moderação, detecção de risco (CVV 188), personagens, mensagens automáticas, perguntas e pontuação |
 | `templates/`, `static/` | Interface (HTML, CSS, JS) e imagens dos personagens |
 | `test_app.py` | Testes: `python -m unittest -v` |
 
+## Conversar com duas pessoas
+
+1. Rode o servidor e abra `http://localhost:5000` em duas abas ou navegadores.
+2. Em uma aba, entre como **Estudante**; na outra, como **Ouvinte**.
+3. As abas são pareadas automaticamente. As mensagens são consultadas por
+   polling; ofensas são bloqueadas no servidor e mensagens de risco exibem
+   imediatamente o telefone 188 e o chat `cvv.org.br`.
+4. Se não houver par após cerca de 20 segundos, escolha **Conversar com
+   personagem** ou cancele a fila. Para iniciar diretamente com um personagem,
+   use **Desabafar com personagem** ou **Praticar escuta com personagem** na
+   tela inicial.
+5. **Encerrar e apagar tudo** remove a sala, as mensagens, os usuários e a chave
+   de cifragem. Fechar a aba também tenta encerrar a sessão por `sendBeacon`.
+
+Rotas do chat: `POST /api/chat/entrar`, `GET /api/chat/status`,
+`POST /api/chat/enviar`, `GET /api/chat/mensagens`,
+`POST /api/chat/encerrar`, `POST /api/chat/sair-da-fila`,
+`POST /api/chat/avaliar` e `GET /api/chat/avaliacao`. O token é enviado no
+corpo JSON ou no cabeçalho `X-Token`, nunca na URL. As respostas usam
+`Cache-Control: no-store`.
+
 ## Privacidade
 
-O servidor é stateless: não grava conversas, respostas nem IDs. A conversa existe só na memória da aba.
-As respostas da reflexão são pontuadas no servidor, mas os números nunca voltam para a tela; só os *temas* (e só se a pessoa marcar a caixa) podem ser levados para a conversa.
+Não pedimos nem guardamos nome, e-mail, matrícula, IP ou user-agent. O ID
+temporário e o token são gerados pelo servidor; o ID é apresentado com oito
+caracteres. Tokens e mensagens ficam apenas na memória do processo/aba, não em
+cookies, arquivos ou `localStorage`. Mensagens são cifradas com uma chave
+Fernet mantida somente em memória por sala. O logger de acesso do Werkzeug e do
+Gunicorn é desativado; não habilite logs de acesso que registrem IPs.
+
+O estado é volátil: reiniciar o processo encerra todas as conversas. Como a
+fila e as salas são locais ao processo, execute com **um único worker**:
+
+```bash
+gunicorn -w 1 --threads 8 app:app
+```
+
+Uma rotina remove sessões inativas após 15 minutos. Avaliações guardam somente
+soma e quantidade agregadas, sem token, ID, sala ou texto. As respostas da
+reflexão são pontuadas no servidor, mas os números nunca voltam para a tela;
+só os *temas* (e só se a pessoa marcar a caixa) podem ser levados para a
+conversa.
 
 ## O que continua no navegador
 
@@ -30,4 +73,6 @@ Voz (síntese e microfone) usa a Web Speech API, que só existe no navegador. Fu
 
 ## Produção
 
-Use um servidor WSGI (`pip install gunicorn && gunicorn app:app`) atrás de HTTPS; o microfone exige HTTPS fora do localhost.
+Use HTTPS em produção; o microfone exige HTTPS fora do localhost. Não escale
+para múltiplos workers sem substituir o estado em memória por um mecanismo
+compartilhado compatível com a política de privacidade.
