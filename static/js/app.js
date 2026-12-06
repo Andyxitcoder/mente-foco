@@ -1,21 +1,16 @@
-// Mente em Foco: interface. Regras, moderação, pontuação e mensagens ficam no servidor.
+// Mente em Foco: interface. Regras, moderação, pontuação e mensagens ficam no servidor (Python).
 // Aqui só ficam a tela, a voz do navegador (Web Speech API) e a memória da aba.
 const $=s=>document.querySelector(s);
 let CH=[],CFG=null;
 const S={ch:0,role:"estudante",id:"",token:"",msgs:[],voice:true,busy:false,on:false,n:0,ctx:null,
  human:false,lastSeq:0,seen:new Set(),poll:null,queuePoll:null,pollBusy:false,pollWarn:false,
  listenerBadge:"",trainingLoading:false};
-const API_BASE=document.querySelector('meta[name="api-base-url"]')?.content.trim()||window.location.origin;
 
 async function api(path,body,headers={}){
  const options={cache:"no-store",headers:{...headers}};
  if(body!==undefined){options.method="POST";options.headers["Content-Type"]="application/json";options.body=JSON.stringify(body)}
- const r=await fetch(new URL(path,API_BASE),options);
- let data;
- try{data=await r.json()}catch(error){
-  if(error instanceof SyntaxError)throw new Error(`A API retornou HTML em vez de JSON (HTTP ${r.status}). Verifique se as Pages Functions foram publicadas e se o domínio da API está correto.`);
-  throw error}
- if(!r.ok)throw new Error(data.error||r.status);return data}
+ const r=await fetch(path,options);
+ if(!r.ok)throw new Error(r.status);return r.json()}
 
 // ---------- elenco
 function buildCast(){
@@ -70,11 +65,12 @@ async function iniciarTreinamento(){
  if(S.trainingLoading)return;S.trainingLoading=true;
  $("#home").hidden=true;$("#sala").hidden=true;$("#escutaTreino").hidden=false;
  $("#escutaResultado").textContent="";$("#escutaFeedback").textContent="";
- $("#escutaEntrar").hidden=true;$("#escutaEnviar").hidden=false;$("#escutaEnviar").disabled=false;
+ $("#escutaEntrar").hidden=true;$("#escutaEnviar").hidden=false;$("#escutaEnviar").disabled=true;
  $("#escutaPerguntas").textContent="Carregando situações…";
  $("#escutaTreino").scrollIntoView({behavior:"smooth"});
  try{
   const {questions}=await api("/api/escuta/quiz"),box=$("#escutaPerguntas");box.textContent="";
+  $("#escutaEnviar").disabled=false;
   questions.forEach((question,index)=>{
    const fieldset=document.createElement("fieldset"),legend=document.createElement("legend");
    legend.textContent=`${index+1}. ${question.question}`;fieldset.append(legend);
@@ -87,7 +83,8 @@ async function iniciarTreinamento(){
   })
  }catch(e){
   $("#escutaPerguntas").textContent="Não foi possível carregar o treinamento. Tente novamente.";
-  $("#escutaResultado").textContent="Verifique sua conexão e volte a tentar."
+  $("#escutaResultado").textContent="Verifique sua conexão e volte a tentar.";
+  $("#escutaEnviar").disabled=true
  }finally{S.trainingLoading=false}
 }
 $("#escutaForm").onsubmit=async event=>{
@@ -117,12 +114,13 @@ $("#escutaForm").onsubmit=async event=>{
 $("#escutaEntrar").onclick=()=>{$("#escutaTreino").hidden=true;start("ouvinte")};
 $("#escutaCancelar").onclick=()=>{
  S.listenerBadge="";$("#escutaTreino").hidden=true;$("#home").hidden=false;scrollTo({top:0})
-};
+}
 async function startCharacter(role){
  if(!CH.length||S.on||S.token)return;clearSession();S.role=role;S.busy=false;rated=0;paint(0);
  document.querySelectorAll(".star").forEach(s=>s.disabled=false);
  $("#home").hidden=true;$("#sala").hidden=false;$("#live").hidden=false;$("#fim").hidden=true;
- $("#fila").hidden=true;$("#risk").hidden=true;$("#listenerNotice").hidden=role!=="ouvinte";$("#listenerQueueNotice").hidden=true;$("#listenerBadgeDisplay").hidden=true;$("#log").textContent="";
+ $("#fila").hidden=true;$("#risk").hidden=true;$("#listenerNotice").hidden=role!=="ouvinte";
+ $("#listenerQueueNotice").hidden=true;$("#listenerBadgeDisplay").hidden=true;$("#log").textContent="";
  await openCharacterChat(role)
 }
 async function checkQueue(){
@@ -146,7 +144,7 @@ function openHumanChat(){
  $("#listenerNotice").hidden=S.role!=="ouvinte";$("#listenerQueueNotice").hidden=true;
  $("#stage").classList.add("human");$("#stage").style.setProperty("--c","#B8EBD3");$("#simg").hidden=true;
  $("#who").textContent=S.role==="estudante"?"Colega ouvinte":"Colega estudante";mem();
- $("#log").textContent="";S.poll=setInterval(pollMessages,3000);pollMessages();$("#inp").focus()
+ $("#log").textContent="";S.poll=setInterval(pollMessages,1500);pollMessages();$("#inp").focus()
 }
 $("#cancelarFila").onclick=async()=>{
  if(S.token){try{await api("/api/chat/sair-da-fila",{token:S.token})}catch(e){$("#filad").textContent="Não foi possível confirmar o cancelamento. Verifique a conexão e tente novamente.";return}}
@@ -175,6 +173,9 @@ async function pollMessages(){
  if(!S.token||!S.human||!S.on||S.pollBusy)return;S.pollBusy=true;
  try{
   const headers={"X-Token":S.token};
+  const state=await api("/api/chat/status",undefined,headers);
+  if(state.estado==="encerrada"){otherEnded();return}
+  if(!S.token||!S.on)return;
   const r=await api(`/api/chat/mensagens?depois=${S.lastSeq}`,undefined,headers);
   r.mensagens.forEach(renderHuman);S.pollWarn=false
  }catch(e){if(e.message==="409"||e.message==="401")otherEnded();else if(!S.pollWarn){sys("Sem conexão para receber mensagens. Tentando novamente.");S.pollWarn=true}}
@@ -203,8 +204,8 @@ async function send(raw){const t=raw.trim();if(!t||S.busy||!S.on)return;S.busy=t
   $("#inp").value="";add("me",t);
   if(m.risk){$("#risk").hidden=false;add("bot",m.reply);say(m.reply);return}
   const d=document.createElement("div");d.className="b bot";d.textContent="…";$("#log").append(d);
-  let r,errorMessage="";try{r=await api("/api/responder",{ch:S.ch,role:S.role,text:t,msgs:S.msgs.slice(0,-1)})}catch(e){r=null;if(!(e instanceof TypeError))errorMessage=e.message}
-  d.remove();if(r?.text){if(r.risk)$("#risk").hidden=false;add("bot",r.text);say(r.text)}else sys(errorMessage||"A IA gratuita está temporariamente indisponível. Tente novamente mais tarde.")
+  let r;try{r=(await api("/api/responder",{ch:S.ch,role:S.role,n:S.n++,text:t})).text}catch(e){r=null}
+  d.remove();if(r){add("bot",r);say(r)}else sys("Sem conexão com o servidor. Tente de novo.")
  }finally{S.busy=false}}
 $("#send").onclick=()=>send($("#inp").value);
 $("#inp").onkeydown=e=>{if(e.key==="Enter")send($("#inp").value)};

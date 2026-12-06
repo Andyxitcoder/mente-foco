@@ -1,6 +1,5 @@
 """Mente em Foco: servidor Flask e conversas temporárias em memória."""
 import logging
-import os
 
 from flask import Flask, jsonify, render_template, request
 
@@ -19,19 +18,6 @@ MAX_MSG = 400            # mesmo limite do campo de texto
 @app.after_request
 def sem_cache(resp):
     resp.headers["Cache-Control"] = "no-store"
-    if request.path.startswith("/api/"):
-        origens = {
-            origem.strip().rstrip("/")
-            for origem in os.environ.get("FRONTEND_ORIGINS", "").split(",")
-            if origem.strip()
-        }
-        origem = request.headers.get("Origin", "").rstrip("/")
-        if origem and origem in origens:
-            resp.headers["Access-Control-Allow-Origin"] = origem
-            resp.headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
-            resp.headers["Access-Control-Allow-Headers"] = "Content-Type, X-Token"
-            resp.headers["Access-Control-Max-Age"] = "600"
-            resp.headers.add("Vary", "Origin")
     return resp
 
 
@@ -95,6 +81,22 @@ def moderar():
     if r["risk"]:
         r["reply"] = logic.RISKMSG
     return jsonify(r)
+
+
+@app.post("/api/responder")
+def responder():
+    d = _dados()
+    ch, role = _persona(d), _papel(d)
+    n = d.get("n") if isinstance(d.get("n"), int) else 0
+    texto = d.get("text", "")
+    if isinstance(texto, str):
+        texto = texto[:MAX_MSG]
+        moderacao = logic.moderar(texto)
+        if moderacao["risk"]:
+            return jsonify({"text": logic.RISKMSG})
+        if moderacao["blocked"]:
+            return jsonify({"error": "A mensagem não pode ser enviada."}), 400
+    return jsonify({"text": logic.resposta_personagem(ch, role, n, texto)})
 
 
 @app.post("/api/reflexao")

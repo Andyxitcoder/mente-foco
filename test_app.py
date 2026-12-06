@@ -1,9 +1,7 @@
 """Testes rápidos: python -m unittest -v"""
-import os
 import time
 import unittest
 import uuid
-from unittest.mock import patch
 
 import app as appmod
 import chat
@@ -68,11 +66,79 @@ class Testes(unittest.TestCase):
         self.assertTrue(r["risk"])
         self.assertIn("188", r["reply"])
 
-    def test_backend_flask_nao_expoe_rota_legada_da_ia(self):
-        response = self.c.post("/api/responder", json={"text": "Estou nervoso."})
-        self.assertEqual(response.status_code, 404)
+    def test_responder_com_mensagens_automaticas(self):
+        r = self.post("/api/responder", {"ch": 1, "role": "estudante", "n": 0,
+                                         "msgs": [{"w": "me", "t": "oi"}]})
+        self.assertEqual(r["text"], logic.FB[1]["estudante"][0])
+        self.assertEqual(self.post("/api/responder", {
+            "ch": 1, "role": "estudante", "n": 0,
+            "msgs": [{"w": "me", "t": "mensagem diferente"}],
+        })["text"], r["text"])
+        self.assertEqual(self.post("/api/responder", {
+            "ch": 1, "role": "estudante", "n": 1,
+        })["text"], logic.FB[1]["estudante"][1])
+
+    def test_respostas_dos_personagens_percorrem_todo_o_banco(self):
+        for personagem in range(len(logic.FB)):
+            for papel in ("estudante", "ouvinte"):
+                respostas = logic.FB[personagem][papel]
+                self.assertGreater(len(respostas), 3)
+                self.assertEqual(logic.fallback(personagem, papel, len(respostas) - 1),
+                                 respostas[-1])
+                self.assertEqual(logic.fallback(personagem, papel, len(respostas)),
+                                 respostas[0])
+
+    def test_respostas_ao_estudante_consideram_o_tema_da_mensagem(self):
+        prova = self.post("/api/responder", {
+            "ch": 0, "role": "estudante", "n": 0,
+            "text": "Estou muito preocupado com as provas.",
+        })
+        amizade = self.post("/api/responder", {
+            "ch": 0, "role": "estudante", "n": 0,
+            "text": "Briguei com uma amiga e fiquei chateado.",
+        })
+        self.assertIn("escola", prova["text"])
+        self.assertIn("amizade", amizade["text"])
+        self.assertNotEqual(prova["text"], amizade["text"])
+
+    def test_respostas_ao_ouvinte_consideram_a_pergunta(self):
+        r = self.post("/api/responder", {
+            "ch": 1, "role": "ouvinte", "n": 0,
+            "text": "Como posso te ajudar?",
+        })
+        self.assertIn("me ouvir", r["text"])
+
+        r = self.post("/api/responder", {
+            "ch": 2, "role": "ouvinte", "n": 0,
+            "text": "O que aconteceu?",
+        })
+        self.assertIn("provas", r["text"])
+
+    def test_resposta_como_personagem_ouvinte_nao_inverte_os_papeis(self):
+        r = self.post("/api/responder", {
+            "ch": 0, "role": "estudante", "n": 0,
+            "text": "Como posso te ajudar?",
+        })
+        self.assertIn("te ouvir", r["text"])
+        self.assertIn("me contando", r["text"])
+
+    def test_responder_preserva_recurso_de_apoio_em_mensagem_de_risco(self):
+        r = self.post("/api/responder", {
+            "ch": 0, "role": "estudante", "n": 0,
+            "text": "Não quero mais viver.",
+        })
+        self.assertIn("188", r["text"])
+
+    def test_responder_nao_processa_ofensas(self):
+        response = self.c.post("/api/responder", json={
+            "ch": 0, "role": "estudante", "n": 0,
+            "text": "Você é um idiota.",
+        })
+        self.assertEqual(response.status_code, 400)
 
     def test_entradas_invalidas(self):
+        r = self.post("/api/responder", {"ch": 99, "role": "??", "msgs": "lixo", "n": "a"})
+        self.assertIn("text", r)
         self.assertEqual(self.c.post("/api/reflexao", data="nao-json").status_code, 200)
 
     def test_reflexao_seguranca(self):
@@ -123,6 +189,13 @@ class Testes(unittest.TestCase):
         })
         self.assertEqual(response.status_code, 403)
 
+    def test_pagina_inclui_treinamento_e_orientacoes_de_escuta(self):
+        pagina = self.c.get("/")
+        self.assertEqual(pagina.status_code, 200)
+        html = pagina.get_data(as_text=True)
+        self.assertIn("Treinamento rápido de escuta", html)
+        self.assertIn("Você é colega ouvinte, não profissional de saúde.", html)
+
     def test_abertura_com_tema(self):
         r = self.post("/api/abertura", {"ch": 0, "role": "estudante", "ctx": {"areas": ["sono"]}})
         self.assertIn("o sono e o corpo", r["text"])
@@ -130,39 +203,12 @@ class Testes(unittest.TestCase):
     def test_config_e_pagina(self):
         cfg = self.c.get("/api/config").get_json()
         self.assertEqual([p["n"] for p in cfg["personas"]], ["Akiles", "André", "Ytalo"])
-        self.assertNotIn("ia", cfg)
-        pagina = self.c.get("/")
-        self.assertEqual(pagina.status_code, 200)
-        html = pagina.get_data(as_text=True)
-        self.assertIn("Treinamento rápido de escuta", html)
-        self.assertIn("Você é colega ouvinte, não profissional de saúde.", html)
+        self.assertEqual(self.c.get("/").status_code, 200)
         for persona in cfg["personas"]:
             for chave in ("img", "breath_in", "breath_out"):
                 response = self.c.get(persona[chave])
                 self.assertEqual(response.status_code, 200)
                 response.close()
-
-    def test_cors_permite_somente_origens_configuradas(self):
-        origem_permitida = "https://mente-foco.pages.dev"
-        with patch.dict(os.environ, {
-            "FRONTEND_ORIGINS": f"{origem_permitida}, https://app.exemplo.com/"
-        }):
-            permitido = self.c.options("/api/chat/entrar", headers={
-                "Origin": origem_permitida,
-                "Access-Control-Request-Method": "POST",
-                "Access-Control-Request-Headers": "content-type,x-token",
-            })
-            negado = self.c.get("/api/config", headers={
-                "Origin": "https://site-nao-autorizado.example"
-            })
-
-        self.assertEqual(permitido.status_code, 200)
-        self.assertEqual(
-            permitido.headers["Access-Control-Allow-Origin"], origem_permitida
-        )
-        self.assertIn("POST", permitido.headers["Access-Control-Allow-Methods"])
-        self.assertIn("X-Token", permitido.headers["Access-Control-Allow-Headers"])
-        self.assertNotIn("Access-Control-Allow-Origin", negado.headers)
 
     def test_id_do_servidor_sem_dados_pessoais(self):
         r = self.entrar("estudante")

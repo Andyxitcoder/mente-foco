@@ -2,8 +2,3 @@
 __pycache__/
 *.pyc
 .venv/
-/node_modules/
-/public/
-/.wrangler/
-/.dev.vars
-/_worker.bundle

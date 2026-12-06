@@ -1,136 +1,88 @@
-# Mente em Foco
+# Mente em Foco (Flask)
 
-Aplicação de apoio emocional anônimo entre colegas. A versão de produção roda
-no Cloudflare Pages com Pages Functions e D1: inclui chat humano, treino e selo
-de ouvinte, reflexão, respiração e personagens com IA.
+MVP de apoio emocional anônimo entre colegas. A pessoa entra como estudante
+(busca apoio) ou ouvinte (oferece apoio); o servidor pareia os papéis por ordem
+de chegada. Akiles, André e Ytalo também podem ser escolhidos diretamente:
+eles usam respostas predefinidas diferentes por personagem e papel, que avançam
+conforme a conversa. No chat com personagem, regras locais também identificam
+temas e perguntas comuns para escolher uma fala mais relacionada à mensagem.
 
-## Publicar gratuitamente no Cloudflare
-
-### 1. Criar e configurar o banco D1
-
-No terminal com Wrangler instalado e autenticado na sua conta Cloudflare, crie
-um banco para produção e outro para previews:
+## Rodar
 
 ```bash
-npx wrangler d1 create mente-em-foco
-npx wrangler d1 create mente-em-foco-preview
-```
-
-Copie os IDs retornados. Configure o ID de produção em `wrangler.toml` e
-`wrangler.cleanup.toml`, e o ID de preview em `wrangler.toml`. Aplique o esquema
-em ambos:
-
-```bash
-npx wrangler d1 execute mente-em-foco --remote --file=migrations/0001_init.sql
-npx wrangler d1 execute mente-em-foco-preview --remote --file=migrations/0001_init.sql
-```
-
-O D1 guarda IDs e tokens temporários, selos com validade, avaliações agregadas
-e mensagens cifradas. O conteúdo e a chave de cada sala são apagados ao encerrar
-a conversa; um Worker agendado remove salas inativas a cada cinco minutos.
-Mensagens não são mantidas como histórico depois da limpeza.
-
-### 2. Configurar segredos
-
-Crie uma chave no OpenRouter e adicione os dois segredos no projeto Pages pelo
-Cloudflare Dashboard (**Workers & Pages → seu projeto → Settings → Variables and
-Secrets**) ou pelo Wrangler:
-
-```bash
-npx wrangler pages secret put OPENROUTER_API_KEY --project-name=mente-em-foco
-npx wrangler pages secret put CHAT_ENCRYPTION_KEY --project-name=mente-em-foco
-```
-
-Para `CHAT_ENCRYPTION_KEY`, use uma senha aleatória de pelo menos 32 caracteres
-e guarde-a em local seguro. Não a coloque no repositório, no HTML nem em
-variáveis `VITE_`/`NEXT_PUBLIC_`. Se essa chave for trocada, salas existentes
-não poderão ser descriptografadas e serão removidas pela rotina de limpeza.
-
-A IA usa o roteador `openrouter/free`, sem fallback pago, e solicita apenas
-provedores com política de retenção zero. Conversas com personagens são
-enviadas ao OpenRouter e ao provedor gratuito selecionado para gerar/classificar
-respostas. A rota pode ficar indisponível, ser alterada ou atingir limites; o
-backend falha fechado nessas situações. Não envie dados que identifiquem uma
-pessoa. As mensagens do chat entre colegas não são enviadas à IA.
-
-Se a IA mostrar erro, confirme que `OPENROUTER_API_KEY` foi adicionado como
-**Secret** nas variáveis do ambiente Cloudflare Pages que está usando
-(Production ou Preview), e depois faça um novo deploy. O nome da variável é
-exatamente esse; não coloque a chave no HTML ou no JavaScript. Erro 401/403
-indica chave inválida/sem permissão, 429 indica limite gratuito, e 400 pode
-indicar que não há rota gratuita disponível com os filtros de retenção exigidos.
-Nesse último caso a IA permanece desativada em vez de usar uma rota paga ou
-remover os filtros de privacidade.
-
-### 3. Deploy do Pages e da limpeza agendada
-
-No Cloudflare, crie um projeto Pages conectado ao repositório. Use:
-
-- **Build command:** `npm run build`
-- **Build output directory:** `public`
-- **Root directory:** `/`
-
-O binding D1 deve se chamar `DB` e apontar para o mesmo banco configurado no
-`wrangler.toml`. Depois faça deploy. Para publicar a limpeza automática das
-conversas, também implante o Worker agendado:
-
-```bash
-npx wrangler deploy --config wrangler.cleanup.toml
-```
-
-O Worker de manutenção usa o mesmo binding `DB`. Faça redeploy de ambos após
-alterar o ID do banco. As chamadas API usam a mesma origem do Pages; não configure
-URL do Render.
-
-Os planos gratuitos têm cotas e limites sujeitos a mudança. O limite do Pages,
-do D1, do Workers e a disponibilidade dos modelos gratuitos podem interromper
-temporariamente o serviço; não há garantia de capacidade ou disponibilidade.
-
-## Desenvolvimento e testes
-
-```bash
-npm install
-npm test
-npm run build
-```
-
-Para testar Pages localmente, configure os IDs D1 em `wrangler.toml`, aplique a
-migração no banco local e use `npm run dev`:
-
-```bash
-npx wrangler d1 execute mente-em-foco --local --file=migrations/0001_init.sql
-```
-
-Crie um arquivo `.dev.vars` local (já ignorado pelo Git) com
-`OPENROUTER_API_KEY` e `CHAT_ENCRYPTION_KEY` para testar IA e chat. Para os
-testes de regressão do
-backend Flask legado:
-
-```bash
+python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-python -m unittest -v
+python app.py               # http://localhost:5000
 ```
 
-O build de Pages usa Node.js 22. O Flask (`app.py`) permanece para testes locais
-de recursos não relacionados à IA. A conversa com personagens usa a integração
-OpenRouter na implantação Cloudflare Pages. A publicação usa `functions/` e
-não depende de Flask, Render ou de um computador ligado.
+## Estrutura
 
-## Arquivos principais
-
-| Caminho | Responsabilidade |
+| Arquivo | O que faz |
 |---|---|
-| `functions/api/[[path]].js` | Rotas Pages Functions e fluxo do chat |
-| `functions/_shared/core.js` | Moderação, risco, reflexão, personagens e quiz |
-| `functions/_shared/ai.js` | IA gratuita via OpenRouter, restrição de assunto e validação |
-| `functions/_shared/crypto.js` | Tokens e cifragem AES-GCM das salas |
-| `migrations/0001_init.sql` | Esquema D1 |
-| `maintenance/cleanup.js` | Limpeza agendada de salas e dados expirados |
-| `scripts/build-pages.mjs` | Gera HTML e assets estáticos para Pages |
-| `static/`, `templates/` | Interface, estilos, scripts e imagens |
+| `app.py` | Rotas Flask do chat, moderação, reflexão e personagens |
+| `chat.py` | Fila FIFO, sessões temporárias, cifragem Fernet e limpeza de inatividade |
+| `logic.py` | Moderação, detecção de risco (CVV 188), personagens, mensagens automáticas, perguntas e pontuação |
+| `templates/`, `static/` | Interface (HTML, CSS, JS) e imagens dos personagens |
+| `test_app.py` | Testes: `python -m unittest -v` |
 
-O selo de ouvinte exige pelo menos três acertos em quatro situações e expira
-após 30 minutos. O aviso permanece: quem escuta é colega, não profissional de
-saúde. Em situação de risco, não prometa segredo; procure um adulto confiável ou
-ajuda profissional. No Brasil, o CVV atende pelo 188 e o SAMU pelo 192 em
-emergências.
+## Conversar com duas pessoas
+
+1. Rode o servidor e abra `http://localhost:5000` em duas abas ou navegadores.
+2. Em uma aba, entre como **Estudante**; na outra, como **Ouvinte**.
+   Para entrar como ouvinte, conclua o treinamento rápido de escuta: são quatro
+   situações e é preciso acertar pelo menos três. O selo emitido pelo servidor
+   é temporário e obrigatório para entrar na fila.
+3. As abas são pareadas automaticamente. As mensagens são consultadas por
+   polling; ofensas são bloqueadas no servidor e mensagens de risco exibem
+   imediatamente o telefone 188 e o chat `cvv.org.br`.
+4. Se não houver par após cerca de 20 segundos, escolha **Conversar com
+   personagem** ou cancele a fila. Para iniciar diretamente com um personagem,
+   use **Desabafar com personagem** ou **Praticar escuta com personagem** na
+   tela inicial.
+5. **Encerrar e apagar tudo** remove a sala, as mensagens, os usuários e a chave
+   de cifragem. Fechar a aba também tenta encerrar a sessão por `sendBeacon`.
+
+Rotas do chat: `POST /api/chat/entrar`, `GET /api/chat/status`,
+`POST /api/chat/enviar`, `GET /api/chat/mensagens`,
+`POST /api/chat/encerrar`, `POST /api/chat/sair-da-fila`,
+`POST /api/chat/avaliar` e `GET /api/chat/avaliacao`. O token é enviado no
+corpo JSON ou no cabeçalho `X-Token`, nunca na URL. As respostas usam
+`Cache-Control: no-store`.
+
+O treinamento usa `GET /api/escuta/quiz` para carregar as situações e
+`POST /api/escuta/avaliar` para validar as respostas e emitir o selo. O servidor
+não envia o gabarito junto com as perguntas. A orientação deixa claro que a
+pessoa ouvinte é colega, não profissional de saúde, e que deve buscar ajuda de
+um adulto de confiança ou de um serviço profissional em situações de risco.
+
+## Privacidade
+
+Não pedimos nem guardamos nome, e-mail, matrícula, IP ou user-agent. O ID
+temporário e o token são gerados pelo servidor; o ID é apresentado com oito
+caracteres. Tokens e mensagens ficam apenas na memória do processo/aba, não em
+cookies, arquivos ou `localStorage`. Mensagens são cifradas com uma chave
+Fernet mantida somente em memória por sala. O logger de acesso do Werkzeug e do
+Gunicorn é desativado; não habilite logs de acesso que registrem IPs.
+
+O estado é volátil: reiniciar o processo encerra todas as conversas. Como a
+fila e as salas são locais ao processo, execute com **um único worker**:
+
+```bash
+gunicorn -w 1 --threads 8 app:app
+```
+
+Uma rotina remove sessões inativas após 15 minutos. Avaliações guardam somente
+soma e quantidade agregadas, sem token, ID, sala ou texto. As respostas da
+reflexão são pontuadas no servidor, mas os números nunca voltam para a tela;
+só os *temas* (e só se a pessoa marcar a caixa) podem ser levados para a
+conversa.
+
+## O que continua no navegador
+
+Voz (síntese e microfone) usa a Web Speech API, que só existe no navegador. Funciona melhor no Chrome/Edge.
+
+## Produção
+
+Use HTTPS em produção; o microfone exige HTTPS fora do localhost. Não escale
+para múltiplos workers sem substituir o estado em memória por um mecanismo
+compartilhado compatível com a política de privacidade.

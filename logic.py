@@ -48,10 +48,6 @@ RISKMSG = (
     "o 188, o CVV, gratuito e 24 horas, ou converse por chat em cvv.org.br. "
     "Se puder, fale também com um adulto de confiança."
 )
-OFFTOPICMSG = (
-    "Posso conversar apenas sobre saúde mental e bem-estar emocional. "
-    "Se quiser, me conte como você está se sentindo."
-)
 
 
 def ofensivo(n: str) -> bool:
@@ -96,33 +92,60 @@ PERSONAS = [
 ]
 
 FB = [
-    {"estudante": ["Mano, que bom que você veio falar comigo. Pode contar tudo, tô ouvindo de verdade. O que rolou?",
-                   "Nossa, eu entendo demais. Ninguém merece carregar isso sozinho. Quer me contar mais?",
-                   "Eu tô contigo nessa, sério. Como você tá se sentindo agora, de verdade?"],
-     "ouvinte": ["É que parece que nunca é suficiente, sabe? Por mais que eu estude.",
-                 "Rio de nervoso, mas é sério: eu travo na prova. Você já passou por isso?",
-                 "Ajudou falar. Você acha que eu devia contar pra alguém?"]},
-    {"estudante": ["kkkk calma, minha cabeça também vira aba de navegador aberta demais. Mas conta, o que rolou?",
-                   "kkkk pode falar, eu não bato ponto nem cobro nada. Tô contigo. O que aconteceu?",
-                   "Hm, essa parte parece mais séria. Tô aqui, me conta mais."],
-     "ouvinte": ["Tentei estudar três matérias ao mesmo tempo e só consegui estudar o teto. Tô perdido.",
-                 "Rir ajuda, mas hoje não tá dando. Tenho medo de decepcionar todo mundo.",
-                 "Valeu por ouvir sem sermão. Isso já ajudou."]},
-    {"estudante": ["Percebo uma ambivalência entre o que você sente e o que se espera de você. Que ressonância isso tem na sua vivência?",
-                   "Toda angústia revela algo sobre aquilo que valorizamos. O que esse sofrimento parece querer dizer?",
-                   "Sua introspecção é um gesto de lucidez. Em que momento essa inquietação se tornou mais densa?"],
-     "ouvinte": ["Sinto uma exaustão que ultrapassa o corpo, quase existencial.",
-                 "Há uma sensação difusa de invisibilidade, como se minha subjetividade não encontrasse eco.",
-                 "Agradeço a escuta. A palavra dita já alivia o peso do silêncio."]},
+    {"estudante": [
+        "Que bom que você veio falar comigo. Não precisa contar tudo de uma vez — por onde quer começar?",
+        "Poxa, parece que isso ficou pesado. O que mais tem te preocupado nessa história?",
+        "Obrigado por confiar em mim. Como você está se sentindo agora, sem precisar encontrar a palavra perfeita?",
+        "Posso só te ouvir, ou a gente pode pensar em opções juntos. O que seria melhor pra você?",
+        "Você não precisa passar por isso sozinho. Tem alguém de confiança com quem também gostaria de conversar?",
+        "Tô aqui com você. O que você gostaria que eu entendesse melhor?",
+    ], "ouvinte": [
+        "É que eu tento estudar, mas quando vejo tudo que falta, fico sem saber por onde começar.",
+        "Também fico com medo de decepcionar minha família, mesmo me esforçando.",
+        "Não acho que eu precise de uma solução agora; queria falar sem me sentir julgado.",
+        "Quando você pergunta, percebo que tô bem cansado e tentando esconder isso.",
+        "Talvez eu possa escolher uma matéria e pedir ajuda em vez de tentar resolver tudo hoje.",
+        "Obrigado por ficar aqui comigo. Ainda tô preocupado, mas já não parece que preciso guardar tudo sozinho.",
+    ]},
+    {"estudante": [
+        "Pode falar do jeito que vier — sem roteiro e sem precisar fazer graça. O que tá pegando?",
+        "Parece que isso tá ocupando bastante espaço. Qual parte tá mais difícil hoje?",
+        "Não vou transformar o que você contou em piada. Quer me contar um pouco mais?",
+        "Você prefere que eu só escute ou quer pensar em algum próximo passo comigo?",
+        "O que costuma te dar uma pausa, nem que seja por alguns minutos?",
+        "Valeu por confiar em mim. Não tenho resposta mágica, mas posso ficar aqui e ouvir.",
+    ], "ouvinte": [
+        "Tentei estudar três matérias ao mesmo tempo e acabei encarando o teto. Tô perdido.",
+        "E quanto mais eu penso em decepcionar todo mundo, mais difícil fica até começar.",
+        "Hoje não tô com vontade de fazer piada. Só precisava falar sem ouvir que é bobagem.",
+        "Acho que dividir a lista em partes menores pode ajudar, mas não sei se vou conseguir.",
+        "Talvez eu peça ajuda pra professora com a matéria que mais me travou.",
+        "Valeu por ouvir sem sermão. Até as abas da minha cabeça parecem um pouquinho menos lotadas.",
+    ]},
+    {"estudante": [
+        "Saudações. Podemos começar pelo que está mais presente para você agora; não há pressa.",
+        "Pelo que você descreve, isso parece importante. Que parte merece atenção primeiro?",
+        "Não quero interpretar por você. Como você nomearia o que está sentindo?",
+        "Às vezes, ser ouvido já muda a forma de olhar para um problema. Você gostaria de continuar?",
+        "Você prefere acolhimento neste momento ou ajuda para organizar algumas possibilidades?",
+        "Agradeço por dividir isso. Se estiver difícil demais para lidar sozinho, podemos pensar em alguém de confiança para procurar.",
+    ], "ouvinte": [
+        "Sinto que as provas tomaram mais espaço na minha cabeça do que eu gostaria.",
+        "A expectativa de acertar tudo me faz esquecer que também posso aprender com os erros.",
+        "Não sei bem do que preciso. Talvez só de alguém que me escute sem apressar uma conclusão.",
+        "Quando penso em uma coisa de cada vez, a situação parece um pouco mais possível.",
+        "Talvez conversar com alguém da escola ajude; ainda estou pensando em como começar.",
+        "Obrigado pela escuta. O problema não desapareceu, mas consigo olhar para ele com um pouco mais de calma.",
+    ]},
 ]
 
 OPEN = [
-    {"estudante": "E aí, eu sou o Akiles! Aqui ninguém sabe quem você é, então fica à vontade. Pode falar o que quiser, tô com você.",
+    {"estudante": "E aí, eu sou o Akiles! Pode falar no seu ritmo, sem precisar organizar tudo antes. Por onde quer começar?",
      "ouvinte": "Oi... posso desabafar? Estou com muita pressão por causa das provas."},
-    {"estudante": "E aí, eu sou o André, o zueiro da sala kkkk. Aqui ninguém te conhece, então pode soltar tudo, até o que não faz sentido.",
+    {"estudante": "E aí, eu sou o André! Pode falar sem roteiro e sem precisar fazer graça. O que tá pegando?",
      "ouvinte": "E aí... posso desabafar? As provas tão me engolindo e nem piada eu consigo fazer."},
-    {"estudante": "Saudações. Sou o Ytalo. Aqui, o anonimato é uma forma de liberdade: dê voz àquilo que o inquieta.",
-     "ouvinte": "Saudações. Poderia desabafar? A pressão avaliativa tem corroído minha serenidade."},
+    {"estudante": "Saudações. Sou o Ytalo. Podemos começar pelo que está mais presente para você agora; não há pressa.",
+     "ouvinte": "Saudações. Poderia desabafar? A pressão das provas está ocupando bastante espaço na minha cabeça."},
 ]
 
 BREATH = [
@@ -311,4 +334,152 @@ def abertura(ch: int, role: str, ctx=None) -> str:
 
 
 def fallback(ch: int, role: str, n: int) -> str:
-    return FB[ch][role][n % 3]
+    respostas = FB[ch][role]
+    return respostas[n % len(respostas)]
+
+
+_TEMAS_RESPOSTA = {
+    "estudos": [
+        "Parece que provas e cobranças estão ocupando bastante espaço. Qual parte da escola está mais difícil agora?",
+        "Ih, quando prova e tarefa se acumulam, a cabeça vira uma lista sem fim. O que está mais urgente pra você?",
+        "A pressão da escola pode fazer tudo parecer urgente. Qual seria um passo pequeno que está ao seu alcance hoje?",
+    ],
+    "relacoes": [
+        "Poxa, quando uma amizade ou relação machuca, isso pode ficar na cabeça. O que você gostaria que a outra pessoa entendesse?",
+        "Isso parece ter te afetado de verdade. Quer me contar o que aconteceu entre vocês?",
+        "Parece que essa convivência mexeu com você. O que foi mais difícil nessa situação?",
+    ],
+    "familia": [
+        "É difícil quando a pressão também vem de casa. O que você gostaria que sua família percebesse?",
+        "Quando a cobrança vem de quem importa, pode pesar bastante. Tem alguém em casa com quem você consiga conversar?",
+        "As expectativas da família podem ser complicadas. Qual parte está pesando mais pra você?",
+    ],
+    "ansiedade": [
+        "Parece que sua cabeça não está conseguindo descansar. O que costuma passar pela sua mente quando isso aparece?",
+        "Quando a preocupação fica em looping, cansa mesmo. Qual pensamento tem voltado mais?",
+        "Esse estado de alerta pode desgastar bastante. Você percebe algo que costuma acontecer antes dele?",
+    ],
+    "sono": [
+        "Quando o sono muda, o resto do dia também pode ficar mais pesado. Faz quanto tempo que você percebeu isso?",
+        "Dormir mal bagunça a energia toda. Tem alguma coisa atrapalhando sua hora de descansar?",
+        "O sono pode mudar em períodos difíceis, embora não explique tudo. O que mudou na sua rotina recentemente?",
+    ],
+    "tristeza": [
+        "Sinto muito que você esteja passando por isso. Não precisa explicar tudo — o que está mais difícil hoje?",
+        "Ficar pra baixo ou se sentir sozinho pode pesar bastante. Tem alguém com quem você se sente seguro pra conversar?",
+        "Esse sentimento merece atenção, sem julgamento. Há algo que costuma trazer um pouco de acolhimento?",
+    ],
+}
+
+_PADROES_TEMA = (
+    ("familia", (r"\bfamilia\b", r"\bmae\b", r"\bpai\b", r"\bpais\b", r"\bresponsavel\b",
+                 r"\bem casa\b")),
+    ("relacoes", (r"\bamig\w*\b", r"\bamizade\b", r"\bcoleg\w*\b", r"\bnamor\w*\b",
+                   r"\brelacionamento\b", r"\bbullying\b", r"\bexcluid\w*\b", r"\bbriga\b")),
+    ("estudos", (r"\bprovas?\b", r"\bestud\w*\b", r"\bnotas?\b", r"\btarefas?\b",
+                 r"\baulas?\b", r"\bprofessor\w*\b", r"\bvestibular\b", r"\bmaterias?\b")),
+    ("ansiedade", (r"\bansios\w*\b", r"\bansiedade\b", r"\bpreocupad\w*\b", r"\bnervos\w*\b",
+                   r"\bpressao\b", r"\bmedo\b", r"\bpanico\b")),
+    ("sono", (r"\bsono\b", r"\bdormir\b", r"\bdormi\b", r"\binsomnia\b",
+              r"\bcansad\w*\b", r"\bexaust\w*\b")),
+    ("tristeza", (r"\btrist\w*\b", r"\bsozin\w*\b", r"\bsolidao\b", r"\bdesanimad\w*\b",
+                  r"\bchatead\w*\b", r"\bvazio\b", r"\bvazia\b")),
+)
+
+_PADROES_PERGUNTA = (
+    ("identidade", (r"\bquem e voce\b", r"\bqual seu nome\b", r"\bcomo voce se chama\b")),
+    ("ajuda", (r"\bcomo posso (te )?(ajudar|apoiar)\b", r"\bo que posso fazer por voce\b",
+               r"\bdo que voce precisa\b", r"\bo que voce precisa de mim\b",
+               r"\bquer que eu (te )?ajude\b", r"\bvoce pode me ajudar\b",
+               r"\bme ajuda\b")),
+    ("conselho", (r"\bo que (eu )?devo fazer\b", r"\bo que (eu )?faco\b",
+                  r"\bcomo (posso )?lidar\b",
+                  r"\bo que voce sugere\b", r"\bme da um conselho\b", r"\bme de um conselho\b",
+                  r"\bquer um conselho\b")),
+    ("historia", (r"\bo que aconteceu\b", r"\bo que houve\b", r"\bme conta mais\b",
+                  r"\bcomo foi\b")),
+    ("sentimento", (r"\bcomo voce se sente\b", r"\bcomo voce (esta|ta) se sentindo\b",
+                    r"\bo que voce esta sentindo\b")),
+)
+
+_RESPOSTAS_PERGUNTA = {
+    "estudante": {
+        "ajuda": [
+            "Você pode começar me contando o que está acontecendo. Posso te ouvir e, se quiser, pensar em um próximo passo com você.",
+            "Tô aqui pra te escutar sem sermão. Se preferir, a gente também pode organizar juntos o que fazer primeiro.",
+            "Posso ouvir e ajudar a organizar possibilidades, mas a escolha é sua. Por onde seria útil começar?",
+        ],
+        "conselho": [
+            "Não existe uma resposta única. Podemos olhar juntos para um passo pequeno e seguro; o que parece possível agora?",
+            "Talvez ajude separar o que dá pra fazer hoje do que pode esperar. Quer pensar nisso comigo?",
+            "Eu evitaria decidir tudo no impulso. O que você já tentou e que apoio tem por perto?",
+        ],
+        "historia": [
+            "Ainda não sei tudo o que aconteceu com você, mas quero entender. Por onde você gostaria de começar?",
+            "Pode me contar no seu ritmo. Qual parte dessa história está mais presente agora?",
+            "Não quero presumir nada. O que aconteceu, do jeito que você se sentir à vontade para contar?",
+        ],
+        "sentimento": [
+            "Como personagem, não tenho sentimentos próprios, mas posso te ouvir. O que você está sentindo agora?",
+            "Eu não vivo essa situação como uma pessoa, mas posso ficar aqui com você. Como isso tem sido pra você?",
+            "Posso te acompanhar na conversa, sem julgar. Qual sentimento está mais forte neste momento?",
+        ],
+    },
+    "ouvinte": {
+        "ajuda": [
+            "Acho que me ajuda se você me ouvir sem tentar resolver tudo agora. Depois a gente pode pensar em opções.",
+            "Talvez você possa me ouvir e perguntar do que preciso, sem pressa. Não precisa ter todas as respostas.",
+            "Só de me escutar com atenção já ajuda. Se eu quiser conselho, eu posso pedir.",
+        ],
+        "conselho": [
+            "Acho que agora eu precisava mais ser ouvido do que receber uma solução pronta.",
+            "Ainda não sei o que fazer. Talvez você possa me ajudar a organizar as ideias, sem decidir por mim.",
+            "Podemos pensar em opções, mas prefiro que você pergunte antes de dar um conselho.",
+        ],
+        "historia": [
+            "É a pressão das provas. Quando penso em tudo que falta estudar, fico sem saber por onde começar.",
+            "Tenho tentado dar conta das matérias e fico com medo de decepcionar minha família.",
+            "A cobrança das provas foi se acumulando e eu comecei a travar. Não sei bem como pedir ajuda.",
+        ],
+        "sentimento": [
+            "Tô preocupado com as provas e com medo de decepcionar quem acredita em mim.",
+            "Me sinto meio perdido. Uma parte quer descansar, mas outra fica lembrando de tudo que falta.",
+            "Acho que estou cansado e tentando esconder isso. Ainda não sei direito o que fazer.",
+        ],
+    },
+}
+
+
+def _tema_mensagem(texto):
+    normalizado = norm(texto)
+    for tema, padroes in _PADROES_TEMA:
+        if any(re.search(padrao, normalizado) for padrao in padroes):
+            return tema
+    return None
+
+
+def _intencao_pergunta(texto):
+    normalizado = norm(texto)
+    for intencao, padroes in _PADROES_PERGUNTA:
+        if any(re.search(padrao, normalizado) for padrao in padroes):
+            return intencao
+    return None
+
+
+def resposta_personagem(ch: int, role: str, n: int, texto: str) -> str:
+    """Seleciona uma fala predefinida pelo tema ou pela pergunta mais recente."""
+    texto = texto[:400] if isinstance(texto, str) else ""
+    intencao = _intencao_pergunta(texto)
+    if intencao == "identidade":
+        nome = PERSONAS[ch]["n"]
+        return (f"Sou {nome}, um personagem do Mente em Foco. Posso conversar com você, "
+                "mas não substituo o apoio de uma pessoa de confiança ou de um profissional.")
+    if intencao:
+        respostas = _RESPOSTAS_PERGUNTA[role].get(intencao)
+        if respostas:
+            return respostas[ch]
+    if role == "estudante":
+        tema = _tema_mensagem(texto)
+        if tema:
+            return _TEMAS_RESPOSTA[tema][ch]
+    return fallback(ch, role, n)
