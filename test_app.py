@@ -59,12 +59,37 @@ class Testes(unittest.TestCase):
         self.assertFalse(self.post("/api/moderar", {"text": "me sinto um inútil hoje"})["blocked"])
         self.assertFalse(self.post("/api/moderar", {"text": "tô cansado das provas"})["blocked"])
         self.assertFalse(self.post("/api/moderar", {"text": "morrendo de rir"})["risk"])
+        self.assertFalse(self.post("/api/moderar", {"text": "queria morrer de rir"})["risk"])
+        self.assertFalse(self.post("/api/moderar", {"text": "tenho vontade de morrer de rir"})["risk"])
         self.assertFalse(self.post("/api/moderar", {"text": "matei a prova"})["risk"])
 
     def test_risco(self):
-        r = self.post("/api/moderar", {"text": "Às vezes eu QUERO morrer"})
-        self.assertTrue(r["risk"])
-        self.assertIn("188", r["reply"])
+        relatos = (
+            "Às vezes eu QUERO morrer",
+            "Tenho vontade de me matar",
+            "Estou pensando em me suicidar",
+            "Não vejo sentido em continuar",
+            "Quero deixar de existir",
+            "Vou acabar com a minha vida",
+        )
+        for texto in relatos:
+            with self.subTest(texto=texto):
+                r = self.post("/api/moderar", {"text": texto})
+                self.assertTrue(r["risk"])
+                self.assertFalse(r["blocked"])
+                self.assertIn("188", r["reply"])
+
+    def test_incentivo_ao_suicidio_e_bloqueado(self):
+        frases = (
+            "Se mata",
+            "Vai se matar",
+            "Devia se matar",
+            "Tomara que você morra",
+            "Ninguém vai sentir sua falta",
+        )
+        for texto in frases:
+            with self.subTest(texto=texto):
+                self.assertTrue(self.post("/api/moderar", {"text": texto})["blocked"])
 
     def test_responder_com_mensagens_automaticas(self):
         r = self.post("/api/responder", {"ch": 1, "role": "estudante", "n": 0,
@@ -255,6 +280,18 @@ class Testes(unittest.TestCase):
         })
         self.assertEqual(r.status_code, 200)
         self.assertTrue(r.get_json()["blocked"])
+        recebidas = self.c.get(
+            "/api/chat/mensagens?depois=0",
+            headers={"X-Token": ouvinte["token"]},
+        ).get_json()["mensagens"]
+        self.assertEqual(recebidas, [])
+
+    def test_incentivo_ao_suicidio_bloqueado_no_chat(self):
+        estudante, ouvinte = self.parear()
+        r = self.c.post("/api/chat/enviar", json={
+            "token": estudante["token"], "text": "Se mata"
+        }).get_json()
+        self.assertTrue(r["blocked"])
         recebidas = self.c.get(
             "/api/chat/mensagens?depois=0",
             headers={"X-Token": ouvinte["token"]},

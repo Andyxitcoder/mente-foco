@@ -194,13 +194,13 @@ async function send(raw){const t=raw.trim();if(!t||S.busy||!S.on)return;S.busy=t
   if(S.human){
    let r;try{r=await api("/api/chat/enviar",{token:S.token,text:t})}catch(e){
     if(e.message==="401")otherEnded();else sys(e.message==="429"?"Aguarde um segundo antes de enviar outra mensagem.":"Não foi possível enviar. Tente novamente.");return}
-   if(r.blocked){sys("Mensagem bloqueada: ofensas e xingamentos não são enviados aqui. Reescreva sem xingar.");return}
+   if(r.blocked){sys("Mensagem bloqueada: ofensas e incentivo à morte ou à autoagressão não são permitidos.");return}
    $("#inp").value="";renderHuman({seq:r.seq,de:S.id,t,ts:Date.now()/1000},false);
    if(r.risk){$("#risk").hidden=false;add("bot",r.reply);say(r.reply)}
    return
   }
   let m;try{m=await api("/api/moderar",{text:t})}catch(e){sys("Sem conexão com o servidor. Tente de novo.");return}
-  if(m.blocked){sys("Mensagem bloqueada: ofensas e xingamentos não são enviados aqui. Reescreva sem xingar.");return}
+  if(m.blocked){sys("Mensagem bloqueada: ofensas e incentivo à morte ou à autoagressão não são permitidos.");return}
   $("#inp").value="";add("me",t);
   if(m.risk){$("#risk").hidden=false;add("bot",m.reply);say(m.reply);return}
   const d=document.createElement("div");d.className="b bot";d.textContent="…";$("#log").append(d);

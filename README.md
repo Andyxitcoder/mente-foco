@@ -33,8 +33,9 @@ python app.py               # http://localhost:5000
    situações e é preciso acertar pelo menos três. O selo emitido pelo servidor
    é temporário e obrigatório para entrar na fila.
 3. As abas são pareadas automaticamente. As mensagens são consultadas por
-   polling; ofensas são bloqueadas no servidor e mensagens de risco exibem
-   imediatamente o telefone 188 e o chat `cvv.org.br`.
+   polling; ofensas e incentivo ao suicídio ou à autoagressão são bloqueados
+   no servidor. Relatos de sofrimento não são bloqueados: exibem imediatamente
+   o telefone 188 e o chat `cvv.org.br`.
 4. Se não houver par após cerca de 20 segundos, escolha **Conversar com
    personagem** ou cancele a fila. Para iniciar diretamente com um personagem,
    use **Desabafar com personagem** ou **Praticar escuta com personagem** na

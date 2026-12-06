@@ -32,15 +32,25 @@ ABUSE = re.compile(
     r"puta que pariu|vtnc|vsf|pqp|cala a boca|odeio voce|voce e um lixo|"
     r"nao presta|nao serve pra nada|nao serve para nada|"
     r"ninguem gosta de voce|ninguem te suporta|ninguem te quer|"
-    r"ninguem liga pra voce|some daqui|quem te aguenta)(?![a-z])"
+    r"ninguem liga pra voce|some daqui|quem te aguenta|"
+    r"se mata|vai se matar|devia se matar|deveria se matar|"
+    r"vai se suicidar|tomara que morra|tomara que voce morra|"
+    r"melhor voce morrer|ninguem vai sentir sua falta|"
+    r"ninguem sentiria sua falta)(?![a-z])"
 )
 SELF = re.compile(r"(me sinto|eu sou|sou|me acho)\s+(um|uma)?\s*$")
 RISK = re.compile(
-    r"(quero morrer|(?:vou|quero|penso em|pensando em) me matar|"
-    r"nao quero mais viver|nao aguento mais viver|"
-    r"tirar (a )?minha vida|acabar com (tudo|minha vida)|me machucar|me cortar|"
-    r"automutila|quero sumir|sumir pra sempre|nao quero existir|nao quero mais existir|"
-    r"pensando em suicid\w*|ideacao suicid\w*|melhor sem mim|nao tenho motivo pra viver|"
+    r"(quero morrer|(?:vou|quero|penso em|pensando em|tenho vontade de) me matar|"
+    r"(?:queria|tenho vontade de|estou com vontade de) morrer(?! de (?:rir|vergonha))|"
+    r"nao quero mais viver|nao aguento mais viver|nao quero continuar vivendo|"
+    r"tirar (a )?(minha|propria) vida|acabar com (tudo|minha vida|a minha vida)|"
+    r"vou acabar com a minha vida|me machucar|me cortar|me ferir|"
+    r"automutila|quero sumir|sumir pra sempre|quero desaparecer pra sempre|"
+    r"nao quero existir|nao quero mais existir|quero deixar de existir|"
+    r"nao quero mais estar aqui|nao vejo sentido em (viver|continuar)|"
+    r"pensando em suicid\w*|pensando em me suicid\w*|"
+    r"(?:ideacao|pensamentos?) suicid\w*|melhor sem mim|"
+    r"nao tenho motivo pra viver|nao ha razao pra viver|"
     r"overdose|estou em perigo|nao estou segur[oa]|preciso de ajuda urgente)"
 )
 RISKMSG = (
