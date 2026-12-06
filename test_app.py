@@ -105,7 +105,11 @@ class Testes(unittest.TestCase):
         self.assertEqual([p["n"] for p in cfg["personas"]], ["Akiles", "André", "Ytalo"])
         self.assertNotIn("ia", cfg)
         self.assertEqual(self.c.get("/").status_code, 200)
-        self.assertEqual(self.c.get(cfg["personas"][0]["img"]).status_code, 200)
+        for persona in cfg["personas"]:
+            for chave in ("img", "breath_in", "breath_out"):
+                response = self.c.get(persona[chave])
+                self.assertEqual(response.status_code, 200)
+                response.close()
 
     def test_id_do_servidor_sem_dados_pessoais(self):
         r = self.entrar("estudante")

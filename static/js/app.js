@@ -221,7 +221,9 @@ function bdots(n,all){const w=$("#bdots");if(!w.children.length)for(let i=0;i<B.
 function bnum(sec){clearInterval(B.iv);const el=$("#bnum");el.textContent=sec||"";if(!sec)return;let s=sec;
  B.iv=setInterval(()=>{s--;el.textContent=s>0?s:"";if(s<=0)clearInterval(B.iv)},1000)}
 function bph(txt,sc,ms,ph,cnt){const c=$("#bc");c.style.transition=RM?"none":`transform ${ms}ms ease-in-out,box-shadow 1s`;void c.offsetWidth;
- c.style.transform=RM?"scale(.85)":`scale(${sc})`;$("#bstage").dataset.ph=ph||"";$("#bt").textContent=txt;bnum(cnt?Math.round(ms/1000):0)}
+ c.style.transform=RM?"scale(.85)":`scale(${sc})`;$("#bstage").dataset.ph=ph||"";
+ $("#bimg").src=ph==="in"?CH[S.ch].breath_in:ph==="out"?CH[S.ch].breath_out:CH[S.ch].img;
+ $("#bt").textContent=txt;bnum(cnt?Math.round(ms/1000):0)}
 function bctl(running){$("#bgo").hidden=running;$("#bstopb").hidden=!running}
 function bcyc(n){if(!B.run)return;
  if(n>=B.N){bph("Respire do seu jeito",.8,1500,"");bdots(0,true);$("#bn").textContent="Você fez as "+B.N+" respirações";

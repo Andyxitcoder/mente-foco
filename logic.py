@@ -76,14 +76,17 @@ def moderar(texto: str) -> dict:
 PERSONAS = [
     {
         "n": "Akiles", "img": "akiles.jpg", "c": "#B3C0FF", "p": 1.0, "r": 1.0,
+        "breath_in": "akilesinspirando.jpeg", "breath_out": "akilesexpirando.jpeg",
         "t": "o amigo que todo mundo queria ter",
     },
     {
         "n": "André", "img": "andre.jpg", "c": "#AEEBD0", "p": 0.8, "r": 1.08,
+        "breath_in": "andreinspirando.jpeg", "breath_out": "andreexpirando.jpeg",
         "t": "faz rir e fica do seu lado",
     },
     {
         "n": "Ytalo", "img": "ytalo.jpg", "c": "#FFD485", "p": 0.95, "r": 0.85,
+        "breath_in": "ytaloinspirando.jpeg", "breath_out": "ytaloexpirando.jpeg",
         "t": "filosofa e analisa, com calma",
     },
 ]

@@ -53,8 +53,11 @@ def index():
 @app.get("/api/config")
 def config():
     return jsonify({
-        "personas": [{"n": p["n"], "img": f"/static/img/{p['img']}", "c": p["c"],
-                      "t": p["t"], "p": p["p"], "r": p["r"]} for p in logic.PERSONAS],
+        "personas": [{"n": p["n"], "img": f"/static/img/{p['img']}",
+                      "breath_in": f"/static/img/{p['breath_in']}",
+                      "breath_out": f"/static/img/{p['breath_out']}",
+                      "c": p["c"], "t": p["t"], "p": p["p"], "r": p["r"]}
+                     for p in logic.PERSONAS],
         "breath": logic.BREATH,
         "reflexao": {
             "opts": logic.OPTS, "skip": logic.SKIP,
