@@ -2,17 +2,24 @@
 
 MVP de apoio emocional anônimo entre colegas. A pessoa entra como estudante
 (busca apoio) ou ouvinte (oferece apoio); o servidor pareia os papéis por ordem
-de chegada. Akiles, André e Ytalo também podem ser escolhidos diretamente:
-eles usam o fluxo de mensagens predefinidas já existente, sem IA generativa ou
-serviços externos.
+de chegada. Akiles, André e Ytalo também podem ser escolhidos diretamente e
+respondem usando um modelo local servido pelo Ollama.
 
 ## Rodar
 
 ```bash
 python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
+ollama pull llama3.2
 python app.py               # http://localhost:5000
 ```
+
+O Ollama deve estar instalado e ativo no mesmo servidor. Por padrão, o app usa
+`http://127.0.0.1:11434` e o modelo `llama3.2`. Para alterar, configure
+`OLLAMA_URL` e `OLLAMA_MODEL` no ambiente do servidor. Use apenas um endpoint
+Ollama local ou privado e confiável: as mensagens recentes da conversa são
+enviadas a esse endpoint para gerar as respostas. Elas não são armazenadas pelo
+app após o encerramento da sessão.
 
 ## Estrutura
 
@@ -20,14 +27,25 @@ python app.py               # http://localhost:5000
 |---|---|
 | `app.py` | Rotas Flask do chat, moderação, reflexão e personagens |
 | `chat.py` | Fila FIFO, sessões temporárias, cifragem Fernet e limpeza de inatividade |
-| `logic.py` | Moderação, detecção de risco (CVV 188), personagens, mensagens automáticas, perguntas e pontuação |
+| `logic.py` | Moderação, detecção de risco (CVV 188), personagens, perguntas e pontuação |
+| `local_ai.py` | Integração local com o Ollama para respostas dos personagens |
 | `templates/`, `static/` | Interface (HTML, CSS, JS) e imagens dos personagens |
 | `test_app.py` | Testes: `python -m unittest -v` |
+
+As mensagens dos personagens passam por uma classificação local de assunto antes
+da geração; as respostas também são verificadas usando o contexto recente. A
+classificação permite referências e detalhes cotidianos ligados ao sofrimento
+emocional, mas redireciona pedidos claramente independentes de saúde mental.
+É uma barreira adicional, não uma garantia absoluta: o Ollama ainda pode
+classificar algo incorretamente.
 
 ## Conversar com duas pessoas
 
 1. Rode o servidor e abra `http://localhost:5000` em duas abas ou navegadores.
 2. Em uma aba, entre como **Estudante**; na outra, como **Ouvinte**.
+   Antes de entrar na fila, o ouvinte conclui quatro situações de treinamento;
+   precisa acertar pelo menos três para receber o selo. O servidor calcula a
+   pontuação e valida o selo, que expira após 30 minutos.
 3. As abas são pareadas automaticamente. As mensagens são consultadas por
    polling; ofensas são bloqueadas no servidor e mensagens de risco exibem
    imediatamente o telefone 188 e o chat `cvv.org.br`.
@@ -37,6 +55,10 @@ python app.py               # http://localhost:5000
    tela inicial.
 5. **Encerrar e apagar tudo** remove a sala, as mensagens, os usuários e a chave
    de cifragem. Fechar a aba também tenta encerrar a sessão por `sendBeacon`.
+
+Treinamento: `GET /api/escuta/quiz` e `POST /api/escuta/avaliar`.
+`POST /api/chat/entrar` exige o selo emitido pelo servidor para o papel de
+ouvinte. O selo é temporário e guardado apenas na memória do processo.
 
 Rotas do chat: `POST /api/chat/entrar`, `GET /api/chat/status`,
 `POST /api/chat/enviar`, `GET /api/chat/mensagens`,

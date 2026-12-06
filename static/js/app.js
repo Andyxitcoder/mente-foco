@@ -3,7 +3,8 @@
 const $=s=>document.querySelector(s);
 let CH=[],CFG=null;
 const S={ch:0,role:"estudante",id:"",token:"",msgs:[],voice:true,busy:false,on:false,n:0,ctx:null,
- human:false,lastSeq:0,seen:new Set(),poll:null,queuePoll:null,pollBusy:false,pollWarn:false};
+ human:false,lastSeq:0,seen:new Set(),poll:null,queuePoll:null,pollBusy:false,pollWarn:false,
+ listenerBadge:"",trainingLoading:false};
 
 async function api(path,body,headers={}){
  const options={cache:"no-store",headers:{...headers}};
@@ -38,26 +39,85 @@ function say(t){if(!S.voice||!("speechSynthesis"in window))return;speechSynthesi
 document.querySelectorAll("[data-role]").forEach(b=>b.onclick=()=>start(b.dataset.role));
 document.querySelectorAll("[data-bot-role]").forEach(b=>b.onclick=()=>startCharacter(b.dataset.botRole));
 function stopPolling(){clearInterval(S.poll);clearInterval(S.queuePoll);S.poll=S.queuePoll=null}
-function clearSession(){stopPolling();S.msgs=[];S.id="";S.token="";S.on=false;S.human=false;S.lastSeq=0;S.seen.clear();S.n=0;S.pollBusy=false;S.pollWarn=false}
+function clearSession(){stopPolling();S.msgs=[];S.id="";S.token="";S.on=false;S.human=false;S.lastSeq=0;S.seen.clear();S.n=0;S.pollBusy=false;S.pollWarn=false;S.listenerBadge=""}
 async function start(role){
- if(!CH.length||S.on||S.token)return;clearSession();S.role=role;S.busy=false;rated=0;paint(0);
+ if(!CH.length||S.on||S.token)return;
+ if(role==="ouvinte"&&!S.listenerBadge){await iniciarTreinamento();return}
+ const badge=S.listenerBadge;clearSession();S.listenerBadge=badge;S.role=role;S.busy=false;rated=0;paint(0);
  document.querySelectorAll(".star").forEach(s=>s.disabled=false);
  $("#home").hidden=true;$("#sala").hidden=false;$("#live").hidden=true;$("#fim").hidden=true;$("#fila").hidden=false;$("#risk").hidden=true;$("#log").textContent="";
+ $("#listenerNotice").hidden=true;$("#listenerQueueNotice").hidden=role!=="ouvinte";
+ $("#listenerBadgeDisplay").hidden=role!=="ouvinte";
  $("#filad").textContent="";$("#usarPersonagem").hidden=true;$("#cancelarFila").hidden=false;
  $("#filat").textContent="Procurando alguém para conversar…";
  $("#sala").scrollIntoView({behavior:matchMedia("(prefers-reduced-motion:reduce)").matches?"auto":"smooth"});
  try{
-  const r=await api("/api/chat/entrar",{role});S.id=r.id;S.token=r.token;
+  const body=role==="ouvinte"?{role,badge}:{role};
+  const r=await api("/api/chat/entrar",body);S.id=r.id;S.token=r.token;S.listenerBadge="";
   $("#idl").textContent=`ID temporário: ${S.id.slice(0,8)} · ${role==="estudante"?"Estudante":"Ouvinte"}`;
   "speechSynthesis"in window&&speechSynthesis.getVoices();
   S.queuePoll=setInterval(checkQueue,1000);await checkQueue();
- }catch(e){$("#filat").textContent="Não foi possível entrar na fila. Tente novamente.";$("#filad").textContent="Verifique a conexão e tente iniciar outra conversa."}
+ }catch(e){
+  if(e.message==="403"){S.listenerBadge="";$("#sala").hidden=true;await iniciarTreinamento();return}
+  $("#filat").textContent="Não foi possível entrar na fila. Tente novamente.";$("#filad").textContent="Verifique a conexão e tente iniciar outra conversa."}
 }
+async function iniciarTreinamento(){
+ if(S.trainingLoading)return;S.trainingLoading=true;
+ $("#home").hidden=true;$("#sala").hidden=true;$("#escutaTreino").hidden=false;
+ $("#escutaResultado").textContent="";$("#escutaFeedback").textContent="";
+ $("#escutaEntrar").hidden=true;$("#escutaEnviar").hidden=false;$("#escutaEnviar").disabled=false;
+ $("#escutaPerguntas").textContent="Carregando situações…";
+ $("#escutaTreino").scrollIntoView({behavior:"smooth"});
+ try{
+  const {questions}=await api("/api/escuta/quiz"),box=$("#escutaPerguntas");box.textContent="";
+  questions.forEach((question,index)=>{
+   const fieldset=document.createElement("fieldset"),legend=document.createElement("legend");
+   legend.textContent=`${index+1}. ${question.question}`;fieldset.append(legend);
+   question.options.forEach((option,optionIndex)=>{
+    const label=document.createElement("label"),radio=document.createElement("input"),text=document.createElement("span");
+    radio.type="radio";radio.name=`escuta${index}`;radio.value=optionIndex;radio.required=true;
+    text.textContent=option;label.append(radio,text);fieldset.append(label)
+   });
+   box.append(fieldset)
+  })
+ }catch(e){
+  $("#escutaPerguntas").textContent="Não foi possível carregar o treinamento. Tente novamente.";
+  $("#escutaResultado").textContent="Verifique sua conexão e volte a tentar."
+ }finally{S.trainingLoading=false}
+}
+$("#escutaForm").onsubmit=async event=>{
+ event.preventDefault();if(!$("#escutaForm").reportValidity())return;
+ const answers=[...$("#escutaPerguntas").querySelectorAll("fieldset")].map((fieldset,index)=>
+  Number(fieldset.querySelector(`input[name="escuta${index}"]:checked`).value));
+ $("#escutaEnviar").disabled=true;$("#escutaResultado").textContent="Conferindo suas respostas…";$("#escutaFeedback").textContent="";
+ try{
+  const result=await api("/api/escuta/avaliar",{answers});
+  const feedback=$("#escutaFeedback");
+  result.feedback.forEach((item,index)=>{
+   const p=document.createElement("p");p.textContent=`${index+1}. ${item.correct?"✓":"•"} ${item.text}`;feedback.append(p)
+  });
+  if(result.passed){
+   S.listenerBadge=result.badge;
+   $("#escutaResultado").textContent=`Você acertou ${result.score} de ${result.total} e conquistou o selo de ouvinte!`;
+   $("#escutaEnviar").hidden=true;$("#escutaEntrar").hidden=false
+  }else{
+   $("#escutaResultado").textContent=`Você acertou ${result.score} de ${result.total}. São necessários ${result.required} acertos. Revise as orientações e tente novamente.`;
+   $("#escutaEnviar").disabled=false
+  }
+ }catch(e){
+  $("#escutaResultado").textContent="Não foi possível avaliar suas respostas. Tente novamente.";
+  $("#escutaEnviar").disabled=false
+ }
+};
+$("#escutaEntrar").onclick=()=>{$("#escutaTreino").hidden=true;start("ouvinte")};
+$("#escutaCancelar").onclick=()=>{
+ S.listenerBadge="";$("#escutaTreino").hidden=true;$("#home").hidden=false;scrollTo({top:0})
+};
 async function startCharacter(role){
  if(!CH.length||S.on||S.token)return;clearSession();S.role=role;S.busy=false;rated=0;paint(0);
  document.querySelectorAll(".star").forEach(s=>s.disabled=false);
  $("#home").hidden=true;$("#sala").hidden=false;$("#live").hidden=false;$("#fim").hidden=true;
- $("#fila").hidden=true;$("#risk").hidden=true;$("#log").textContent="";
+ $("#fila").hidden=true;$("#risk").hidden=true;$("#listenerNotice").hidden=role!=="ouvinte";$("#listenerQueueNotice").hidden=true;$("#listenerBadgeDisplay").hidden=true;$("#log").textContent="";
  await openCharacterChat(role)
 }
 async function checkQueue(){
@@ -78,6 +138,7 @@ async function checkQueue(){
 }
 function openHumanChat(){
  S.human=true;S.on=true;S.lastSeq=0;S.seen.clear();S.pollWarn=false;$("#fila").hidden=true;$("#live").hidden=false;
+ $("#listenerNotice").hidden=S.role!=="ouvinte";$("#listenerQueueNotice").hidden=true;
  $("#stage").classList.add("human");$("#stage").style.setProperty("--c","#B8EBD3");$("#simg").hidden=true;
  $("#who").textContent=S.role==="estudante"?"Colega ouvinte":"Colega estudante";mem();
  $("#log").textContent="";S.poll=setInterval(pollMessages,1500);pollMessages();$("#inp").focus()
@@ -140,8 +201,8 @@ async function send(raw){const t=raw.trim();if(!t||S.busy||!S.on)return;S.busy=t
   $("#inp").value="";add("me",t);
   if(m.risk){$("#risk").hidden=false;add("bot",m.reply);say(m.reply);return}
   const d=document.createElement("div");d.className="b bot";d.textContent="…";$("#log").append(d);
-  let r;try{r=(await api("/api/responder",{ch:S.ch,role:S.role,n:S.n++})).text}catch(e){r=null}
-  d.remove();if(r){add("bot",r);say(r)}else sys("Sem conexão com o servidor. Tente de novo.")
+  let r;try{r=(await api("/api/responder",{ch:S.ch,role:S.role,text:t,msgs:S.msgs.slice(0,-1)})).text}catch(e){r=null}
+  d.remove();if(r){if(r.risk)$("#risk").hidden=false;add("bot",r);say(r)}else sys("Não foi possível obter resposta da IA local. Verifique se o Ollama está ativo e tente novamente.")
  }finally{S.busy=false}}
 $("#send").onclick=()=>send($("#inp").value);
 $("#inp").onkeydown=e=>{if(e.key==="Enter")send($("#inp").value)};

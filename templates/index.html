@@ -29,20 +29,47 @@
       <button class="btn alt" data-bot-role="estudante">Desabafar com personagem</button>
       <button class="btn alt" data-bot-role="ouvinte">Praticar escuta com personagem</button>
     </div>
-    <p class="note">Os personagens respondem com mensagens predefinidas. Você pode escolhê-los diretamente ou como alternativa quando não houver colega disponível.</p>
+    <p class="note">Para entrar como ouvinte de um colega, faça o treinamento rápido. Você é um colega, não um profissional de saúde: não precisa diagnosticar nem resolver tudo.</p>
+    <p class="note">Os personagens usam uma IA local via Ollama; o app verifica se as mensagens e respostas são sobre saúde mental e bem-estar emocional. Essa verificação pode errar. Eles não são profissionais de saúde e podem errar. Você pode escolhê-los diretamente ou como alternativa quando não houver colega disponível.</p>
+  </section>
+
+  <section id="escutaTreino" hidden aria-labelledby="escutaTitulo">
+    <h2 id="escutaTitulo">Treinamento rápido de escuta</h2>
+    <p class="lead">Responda a quatro situações do dia a dia. Com pelo menos 3 acertos, você recebe o selo de ouvinte e pode entrar na fila.</p>
+    <div class="listener-notice" role="note">
+      <strong>Você será colega ouvinte, não profissional de saúde.</strong>
+      Não precisa diagnosticar, aconselhar ou resolver tudo. Escute sem julgar. Se alguém estiver em risco, não prometa segredo: procure um adulto de confiança ou ajuda profissional.
+    </div>
+    <form id="escutaForm">
+      <div id="escutaPerguntas"></div>
+      <p class="note" id="escutaResultado" aria-live="polite"></p>
+      <div id="escutaFeedback" aria-live="polite"></div>
+      <div class="go">
+        <button class="btn" id="escutaEnviar" type="submit">Verificar respostas</button>
+        <button class="btn" id="escutaEntrar" type="button" hidden>Usar meu selo e entrar na fila</button>
+        <button class="btn alt" id="escutaCancelar" type="button">Voltar</button>
+      </div>
+    </form>
   </section>
 
   <section id="sala" hidden>
-    <div class="bar"><span id="idl"></span><span id="mem"></span><span>Ajuda profissional: <a href="tel:188">188</a> (CVV, 24 h)</span></div>
+    <div class="bar"><span id="idl"></span><span id="mem"></span><span id="listenerBadgeDisplay" class="listen-badge" hidden>Selo de ouvinte ✓</span><span>Ajuda profissional: <a href="tel:188">188</a> (CVV, 24 h)</span></div>
     <div id="fila" class="center" hidden aria-live="polite">
       <h2 id="filat"></h2>
       <p class="note" id="filad"></p>
+      <div class="listener-notice" id="listenerQueueNotice" hidden role="note">
+        Você está aqui como colega ouvinte, não profissional. Não precisa resolver tudo. Se houver risco, não prometa segredo: ajude a procurar um adulto de confiança ou ajuda profissional.
+      </div>
       <button class="btn alt" id="cancelarFila">Cancelar</button>
       <button class="btn" id="usarPersonagem" hidden>Conversar com personagem</button>
     </div>
     <div id="live" class="room" hidden>
       <div class="stage" id="stage"><img alt="" id="simg"><span class="who" id="who"></span><span class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span></div>
       <div class="chat">
+        <div class="listener-notice" id="listenerNotice" role="note" hidden>
+          <strong>Você é colega ouvinte, não profissional de saúde.</strong>
+          Não precisa ter todas as respostas nem resolver a situação. Escute e pergunte do que a pessoa precisa. Se houver risco, não prometa segredo: ajude a procurar um adulto de confiança ou ajuda profissional. Em perigo imediato, ligue <a href="tel:192">192</a>; o CVV atende pelo <a href="tel:188">188</a>.
+        </div>
         <div class="alert" id="risk" role="alert" hidden>
           <strong>Você importa, e há quem possa ajudar agora.</strong><br>
           Ligue <a href="tel:188">188</a> (CVV, gratuito, 24 horas) ou converse por chat em <a href="https://cvv.org.br" target="_blank" rel="noopener">cvv.org.br</a>. Se estiver em perigo imediato, procure um adulto de confiança.

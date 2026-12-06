@@ -48,6 +48,10 @@ RISKMSG = (
     "o 188, o CVV, gratuito e 24 horas, ou converse por chat em cvv.org.br. "
     "Se puder, fale também com um adulto de confiança."
 )
+OFFTOPICMSG = (
+    "Posso conversar apenas sobre saúde mental e bem-estar emocional. "
+    "Se quiser, me conte como você está se sentindo."
+)
 
 
 def ofensivo(n: str) -> bool:
