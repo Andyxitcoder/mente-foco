@@ -1,0 +1,9 @@
+name = "mente-em-foco"
+compatibility_date = "2026-03-01"
+pages_build_output_dir = "./public"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "mente-em-foco"
+database_id = "REPLACE_WITH_D1_DATABASE_ID"
+preview_database_id = "REPLACE_WITH_PREVIEW_D1_DATABASE_ID"

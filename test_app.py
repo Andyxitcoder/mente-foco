@@ -1,5 +1,6 @@
 """Testes rápidos: python -m unittest -v"""
 import json
+import os
 import time
 import unittest
 import uuid
@@ -280,6 +281,28 @@ class Testes(unittest.TestCase):
                 response = self.c.get(persona[chave])
                 self.assertEqual(response.status_code, 200)
                 response.close()
+
+    def test_cors_permite_somente_origens_configuradas(self):
+        origem_permitida = "https://mente-foco.pages.dev"
+        with patch.dict(os.environ, {
+            "FRONTEND_ORIGINS": f"{origem_permitida}, https://app.exemplo.com/"
+        }):
+            permitido = self.c.options("/api/chat/entrar", headers={
+                "Origin": origem_permitida,
+                "Access-Control-Request-Method": "POST",
+                "Access-Control-Request-Headers": "content-type,x-token",
+            })
+            negado = self.c.get("/api/config", headers={
+                "Origin": "https://site-nao-autorizado.example"
+            })
+
+        self.assertEqual(permitido.status_code, 200)
+        self.assertEqual(
+            permitido.headers["Access-Control-Allow-Origin"], origem_permitida
+        )
+        self.assertIn("POST", permitido.headers["Access-Control-Allow-Methods"])
+        self.assertIn("X-Token", permitido.headers["Access-Control-Allow-Headers"])
+        self.assertNotIn("Access-Control-Allow-Origin", negado.headers)
 
     def test_id_do_servidor_sem_dados_pessoais(self):
         r = self.entrar("estudante")

@@ -1,5 +1,6 @@
 """Mente em Foco: servidor Flask e conversas temporárias em memória."""
 import logging
+import os
 
 from flask import Flask, jsonify, render_template, request
 
@@ -19,6 +20,19 @@ MAX_MSG = 400            # mesmo limite do campo de texto
 @app.after_request
 def sem_cache(resp):
     resp.headers["Cache-Control"] = "no-store"
+    if request.path.startswith("/api/"):
+        origens = {
+            origem.strip().rstrip("/")
+            for origem in os.environ.get("FRONTEND_ORIGINS", "").split(",")
+            if origem.strip()
+        }
+        origem = request.headers.get("Origin", "").rstrip("/")
+        if origem and origem in origens:
+            resp.headers["Access-Control-Allow-Origin"] = origem
+            resp.headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
+            resp.headers["Access-Control-Allow-Headers"] = "Content-Type, X-Token"
+            resp.headers["Access-Control-Max-Age"] = "600"
+            resp.headers.add("Vary", "Origin")
     return resp
 
 

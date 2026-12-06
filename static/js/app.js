@@ -1,16 +1,17 @@
-// Mente em Foco: interface. Regras, moderação, pontuação e mensagens ficam no servidor (Python).
+// Mente em Foco: interface. Regras, moderação, pontuação e mensagens ficam no servidor.
 // Aqui só ficam a tela, a voz do navegador (Web Speech API) e a memória da aba.
 const $=s=>document.querySelector(s);
 let CH=[],CFG=null;
 const S={ch:0,role:"estudante",id:"",token:"",msgs:[],voice:true,busy:false,on:false,n:0,ctx:null,
  human:false,lastSeq:0,seen:new Set(),poll:null,queuePoll:null,pollBusy:false,pollWarn:false,
  listenerBadge:"",trainingLoading:false};
+const API_BASE=document.querySelector('meta[name="api-base-url"]')?.content.trim()||window.location.origin;
 
 async function api(path,body,headers={}){
  const options={cache:"no-store",headers:{...headers}};
  if(body!==undefined){options.method="POST";options.headers["Content-Type"]="application/json";options.body=JSON.stringify(body)}
- const r=await fetch(path,options);
- if(!r.ok)throw new Error(r.status);return r.json()}
+ const r=await fetch(new URL(path,API_BASE),options),data=await r.json();
+ if(!r.ok)throw new Error(data.error||r.status);return data}
 
 // ---------- elenco
 function buildCast(){
@@ -141,7 +142,7 @@ function openHumanChat(){
  $("#listenerNotice").hidden=S.role!=="ouvinte";$("#listenerQueueNotice").hidden=true;
  $("#stage").classList.add("human");$("#stage").style.setProperty("--c","#B8EBD3");$("#simg").hidden=true;
  $("#who").textContent=S.role==="estudante"?"Colega ouvinte":"Colega estudante";mem();
- $("#log").textContent="";S.poll=setInterval(pollMessages,1500);pollMessages();$("#inp").focus()
+ $("#log").textContent="";S.poll=setInterval(pollMessages,3000);pollMessages();$("#inp").focus()
 }
 $("#cancelarFila").onclick=async()=>{
  if(S.token){try{await api("/api/chat/sair-da-fila",{token:S.token})}catch(e){$("#filad").textContent="Não foi possível confirmar o cancelamento. Verifique a conexão e tente novamente.";return}}
@@ -170,9 +171,6 @@ async function pollMessages(){
  if(!S.token||!S.human||!S.on||S.pollBusy)return;S.pollBusy=true;
  try{
   const headers={"X-Token":S.token};
-  const state=await api("/api/chat/status",undefined,headers);
-  if(state.estado==="encerrada"){otherEnded();return}
-  if(!S.token||!S.on)return;
   const r=await api(`/api/chat/mensagens?depois=${S.lastSeq}`,undefined,headers);
   r.mensagens.forEach(renderHuman);S.pollWarn=false
  }catch(e){if(e.message==="409"||e.message==="401")otherEnded();else if(!S.pollWarn){sys("Sem conexão para receber mensagens. Tentando novamente.");S.pollWarn=true}}
@@ -201,8 +199,8 @@ async function send(raw){const t=raw.trim();if(!t||S.busy||!S.on)return;S.busy=t
   $("#inp").value="";add("me",t);
   if(m.risk){$("#risk").hidden=false;add("bot",m.reply);say(m.reply);return}
   const d=document.createElement("div");d.className="b bot";d.textContent="…";$("#log").append(d);
-  let r;try{r=(await api("/api/responder",{ch:S.ch,role:S.role,text:t,msgs:S.msgs.slice(0,-1)})).text}catch(e){r=null}
-  d.remove();if(r){if(r.risk)$("#risk").hidden=false;add("bot",r);say(r)}else sys("Não foi possível obter resposta da IA local. Verifique se o Ollama está ativo e tente novamente.")
+  let r,errorMessage="";try{r=await api("/api/responder",{ch:S.ch,role:S.role,text:t,msgs:S.msgs.slice(0,-1)})}catch(e){r=null;if(!(e instanceof TypeError))errorMessage=e.message}
+  d.remove();if(r?.text){if(r.risk)$("#risk").hidden=false;add("bot",r.text);say(r.text)}else sys(errorMessage||"A IA gratuita está temporariamente indisponível. Tente novamente mais tarde.")
  }finally{S.busy=false}}
 $("#send").onclick=()=>send($("#inp").value);
 $("#inp").onkeydown=e=>{if(e.key==="Enter")send($("#inp").value)};

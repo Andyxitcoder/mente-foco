@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="api-base-url" content="">
 <title>Mente em Foco</title>
 <link rel="icon" type="image/png" href="{{ url_for('static', filename='img/favicon.png') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
@@ -30,7 +31,7 @@
       <button class="btn alt" data-bot-role="ouvinte">Praticar escuta com personagem</button>
     </div>
     <p class="note">Para entrar como ouvinte de um colega, faça o treinamento rápido. Você é um colega, não um profissional de saúde: não precisa diagnosticar nem resolver tudo.</p>
-    <p class="note">Os personagens usam uma IA local via Ollama; o app verifica se as mensagens e respostas são sobre saúde mental e bem-estar emocional. Essa verificação pode errar. Eles não são profissionais de saúde e podem errar. Você pode escolhê-los diretamente ou como alternativa quando não houver colega disponível.</p>
+    <p class="note">Os personagens usam uma IA gratuita via OpenRouter, que encaminha as mensagens a um provedor de modelo disponível. O app exige uma rota que declare retenção zero e não coleta de dados, mas as mensagens são processadas por terceiros e a verificação de tema pode errar. A IA não é profissional de saúde. A rota gratuita pode ficar indisponível ou atingir limites. Você pode escolher personagens diretamente ou como alternativa quando não houver colega disponível.</p>
   </section>
 
   <section id="escutaTreino" hidden aria-labelledby="escutaTitulo">
@@ -100,7 +101,7 @@
     <div style="--c:var(--p0)"><h3>Anônimo</h3><p>Não pedimos nome, e-mail nem matrícula. Você recebe só um ID temporário, que muda a cada conversa.</p></div>
     <div style="--c:var(--p1)"><h3>Desabafo e escuta</h3><p>Entre como estudante para ser ouvido ou como ouvinte para acolher. Digite ou fale em voz alta.</p></div>
     <div style="--c:var(--p2)"><h3>Moderação</h3><p>Ofensas e xingamentos não são enviados. Se aparecer sinal de risco, o CVV (188) surge na hora.</p></div>
-    <div style="--c:var(--risk)"><h3>Sem rastro</h3><p>A conversa existe só na memória temporária do servidor e é apagada ao encerrar.</p></div>
+    <div style="--c:var(--risk)"><h3>Conversa temporária</h3><p>Mensagens entre colegas ficam cifradas no Cloudflare D1 e são apagadas ao encerrar ou após 15 minutos sem atividade.</p></div>
   </section>
   </div>
   <div id="v2" hidden>
@@ -173,7 +174,7 @@
   <div class="fw">
     <div><b class="fh">Mente em Foco</b><p>Rede de apoio anônima entre colegas. Sem nome, sem e-mail, sem matrícula.</p></div>
     <div><b class="fh">Ajuda agora</b><p><a href="tel:188">188</a> · CVV, gratuito, 24 h<br><a href="https://cvv.org.br" target="_blank" rel="noopener">cvv.org.br</a> · chat<br><a href="tel:192">192</a> · SAMU, em emergência</p></div>
-    <div><b class="fh">Sua privacidade</b><p>Conversas ficam apenas na memória temporária do servidor e são apagadas ao encerrar. Não solicitamos dados pessoais.</p></div>
+    <div><b class="fh">Sua privacidade</b><p>Mensagens do chat humano são cifradas no Cloudflare D1 e removidas ao encerrar ou após 15 minutos inativo. Não solicitamos dados pessoais.</p></div>
     <div><b class="fh">Projeto</b><p>Hackathon · IFPI Campus Piripiri<br>Prof. Ricardo Sekeff · 3º ano do Ensino Médio</p></div>
   </div>
 </footer>
