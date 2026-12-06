@@ -10,7 +10,11 @@ const API_BASE=document.querySelector('meta[name="api-base-url"]')?.content.trim
 async function api(path,body,headers={}){
  const options={cache:"no-store",headers:{...headers}};
  if(body!==undefined){options.method="POST";options.headers["Content-Type"]="application/json";options.body=JSON.stringify(body)}
- const r=await fetch(new URL(path,API_BASE),options),data=await r.json();
+ const r=await fetch(new URL(path,API_BASE),options);
+ let data;
+ try{data=await r.json()}catch(error){
+  if(error instanceof SyntaxError)throw new Error(`A API retornou HTML em vez de JSON (HTTP ${r.status}). Verifique se as Pages Functions foram publicadas e se o domínio da API está correto.`);
+  throw error}
  if(!r.ok)throw new Error(data.error||r.status);return data}
 
 // ---------- elenco
