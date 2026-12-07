@@ -2,6 +2,7 @@
 import time
 import unittest
 import uuid
+from unittest.mock import Mock, patch
 
 import app as appmod
 import chat
@@ -221,6 +222,38 @@ class Testes(unittest.TestCase):
         self.assertIn("Treinamento rápido de escuta", html)
         self.assertIn("Você é colega ouvinte, não profissional de saúde.", html)
 
+    def test_nota_e_feedback_de_avaliacao_sao_salvos_no_supabase(self):
+        rating_id = str(uuid.uuid4())
+        with patch.object(appmod, "_supabase_request", return_value=[{"id": rating_id}]) as save:
+            response = self.c.post("/api/chat/avaliar", json={"nota": 2})
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.get_json(), {"ok": True, "id": rating_id})
+            save.assert_called_once_with(
+                "POST", "avaliacoes", {"nota": 2}, prefer="return=representation"
+            )
+
+        with patch.object(appmod, "_supabase_request", return_value=[{"id": rating_id}]) as save:
+            response = self.c.post("/api/chat/feedback", json={
+                "id": rating_id, "texto": "A navegação poderia ser mais simples.",
+            })
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.get_json(), {"ok": True})
+            self.assertEqual(save.call_args.args[0], "PATCH")
+            self.assertEqual(save.call_args.args[2], {
+                "sugestao": "A navegação poderia ser mais simples.",
+            })
+
+    def test_feedback_de_avaliacao_valida_nota_e_resposta(self):
+        rating_id = str(uuid.uuid4())
+        for dados in (
+            {"id": "inválido", "texto": "Gostei."},
+            {"id": rating_id, "texto": "   "},
+            {"id": rating_id, "texto": "x" * 1001},
+        ):
+            with self.subTest(dados=dados):
+                response = self.c.post("/api/chat/feedback", json=dados)
+                self.assertEqual(response.status_code, 400)
+
     def test_abertura_com_tema(self):
         r = self.post("/api/abertura", {"ch": 0, "role": "estudante", "ctx": {"areas": ["sono"]}})
         self.assertIn("o sono e o corpo", r["text"])
@@ -379,13 +412,36 @@ class Testes(unittest.TestCase):
         self.assertEqual(r.status_code, 401)
 
     def test_avaliacao_guarda_apenas_agregados(self):
-        r = self.c.post("/api/chat/avaliar", json={"nota": 5})
-        self.assertEqual(r.status_code, 200)
+        with patch.object(appmod, "_supabase_request", return_value=[{"id": str(uuid.uuid4())}]):
+            r = self.c.post("/api/chat/avaliar", json={"nota": 5})
+            self.assertEqual(r.status_code, 200)
         media = self.c.get("/api/chat/avaliacao").get_json()
         self.assertEqual(media, {"media": 5.0, "quantidade": 1})
         self.assertEqual(chat.avaliacoes, {"soma": 5, "quantidade": 1})
         self.assertNotIn("id", chat.avaliacoes)
         self.assertNotIn("token", chat.avaliacoes)
+
+    def test_supabase_usa_chave_secreta_somente_no_backend(self):
+        response = Mock()
+        response.__enter__ = Mock(return_value=response)
+        response.__exit__ = Mock(return_value=None)
+        response.read.return_value = b"[]"
+        with patch.dict(appmod.app.config, {
+            "SUPABASE_URL": "https://example.supabase.co",
+            "SUPABASE_SECRET_KEY": "sb_secret_server-secret",
+        }):
+            with patch.object(appmod.urllib.request, "urlopen", return_value=response) as urlopen:
+                appmod._supabase_request("POST", "avaliacoes", {"nota": 4})
+
+        req = urlopen.call_args.args[0]
+        self.assertEqual(req.full_url, "https://example.supabase.co/rest/v1/avaliacoes")
+        self.assertEqual(req.get_header("Apikey"), "sb_secret_server-secret")
+        self.assertIsNone(req.get_header("Authorization"))
+
+    def test_avaliacao_retorna_indisponivel_sem_supabase_configurado(self):
+        with patch.object(appmod, "_supabase_request", side_effect=appmod.SupabaseNotConfigured):
+            response = self.c.post("/api/chat/avaliar", json={"nota": 4})
+        self.assertEqual(response.status_code, 503)
 
 
 if __name__ == "__main__":

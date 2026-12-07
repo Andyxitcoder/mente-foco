@@ -46,9 +46,9 @@ python app.py               # http://localhost:5000
 Rotas do chat: `POST /api/chat/entrar`, `GET /api/chat/status`,
 `POST /api/chat/enviar`, `GET /api/chat/mensagens`,
 `POST /api/chat/encerrar`, `POST /api/chat/sair-da-fila`,
-`POST /api/chat/avaliar` e `GET /api/chat/avaliacao`. O token é enviado no
-corpo JSON ou no cabeçalho `X-Token`, nunca na URL. As respostas usam
-`Cache-Control: no-store`.
+`POST /api/chat/avaliar`, `POST /api/chat/feedback` e
+`GET /api/chat/avaliacao`. O token é enviado no corpo JSON ou no cabeçalho
+`X-Token`, nunca na URL. As respostas usam `Cache-Control: no-store`.
 
 O treinamento usa `GET /api/escuta/quiz` para carregar as situações e
 `POST /api/escuta/avaliar` para validar as respostas e emitir o selo. O servidor
@@ -58,23 +58,43 @@ um adulto de confiança ou de um serviço profissional em situações de risco.
 
 ## Privacidade
 
-Não pedimos nem guardamos nome, e-mail, matrícula, IP ou user-agent. O ID
+Não pedimos nome, e-mail ou matrícula, nem guardamos IP ou user-agent. O ID
 temporário e o token são gerados pelo servidor; o ID é apresentado com oito
 caracteres. Tokens e mensagens ficam apenas na memória do processo/aba, não em
 cookies, arquivos ou `localStorage`. Mensagens são cifradas com uma chave
 Fernet mantida somente em memória por sala. O logger de acesso do Werkzeug e do
 Gunicorn é desativado; não habilite logs de acesso que registrem IPs.
 
-O estado é volátil: reiniciar o processo encerra todas as conversas. Como a
-fila e as salas são locais ao processo, execute com **um único worker**:
+As notas e os comentários da avaliação são gravados na tabela `public.avaliacoes`
+do Supabase, sem nome, ID de conversa, token, IP ou user-agent. Como o texto é
+livre, a pessoa é orientada a não incluir dados pessoais. A rota de resumo das
+avaliações ainda mantém soma e quantidade apenas em memória.
+
+## Configuração do Supabase
+
+1. Execute [`supabase/schema.sql`](./supabase/schema.sql) no SQL Editor do seu projeto.
+2. Configure `SUPABASE_URL` com a URL do projeto e `SUPABASE_SECRET_KEY`
+   com a chave **Secret** (`sb_secret_...`) no ambiente do servidor. Nunca use essa
+   chave no navegador nem a envie ao Git.
+
+Para desenvolvimento local, adicione as duas variáveis ao `.env` na raiz do
+projeto; o servidor carrega esse arquivo ao iniciar. O `.env` já está ignorado
+pelo Git. O `SUPABASE_SECRET_KEY` novo deve ser enviado somente no cabeçalho
+`apikey`; o backend não o envia como token Bearer.
+
+Ao selecionar as estrelas, o servidor cria o registro e retorna um UUID aleatório;
+ao enviar o comentário, ele atualiza esse mesmo registro. O acesso ao Supabase
+é feito somente pelo backend. A tabela não concede acesso às roles `anon` ou
+`authenticated`; a chave `Secret` fica apenas no servidor.
+
+Como a fila e as salas são locais ao processo, execute com **um único worker**:
 
 ```bash
 gunicorn -w 1 --threads 8 app:app
 ```
 
-Uma rotina remove sessões inativas após 15 minutos. Avaliações guardam somente
-soma e quantidade agregadas, sem token, ID, sala ou texto. As respostas da
-reflexão são pontuadas no servidor, mas os números nunca voltam para a tela;
+Uma rotina remove sessões inativas após 15 minutos. As respostas da reflexão
+são pontuadas no servidor, mas os números nunca voltam para a tela;
 só os *temas* (e só se a pessoa marcar a caixa) podem ser levados para a
 conversa.
 

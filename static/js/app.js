@@ -2,6 +2,7 @@
 // Aqui só ficam a tela, a voz do navegador (Web Speech API) e a memória da aba.
 const $=s=>document.querySelector(s);
 let CH=[],CFG=null;
+let rated=0,ratingId="";
 const S={ch:0,role:"estudante",id:"",token:"",msgs:[],voice:true,busy:false,on:false,n:0,ctx:null,
  human:false,lastSeq:0,seen:new Set(),poll:null,queuePoll:null,pollBusy:false,pollWarn:false,
  listenerBadge:"",trainingLoading:false};
@@ -40,12 +41,16 @@ document.querySelectorAll("[data-role]").forEach(b=>b.onclick=()=>start(b.datase
 document.querySelectorAll("[data-bot-role]").forEach(b=>b.onclick=()=>startCharacter(b.dataset.botRole));
 function stopPolling(){clearInterval(S.poll);clearInterval(S.queuePoll);S.poll=S.queuePoll=null}
 function clearSession(){stopPolling();S.msgs=[];S.id="";S.token="";S.on=false;S.human=false;S.lastSeq=0;S.seen.clear();S.n=0;S.pollBusy=false;S.pollWarn=false;S.listenerBadge=""}
+function resetRatingFeedback(){
+ $("#ratingFeedback").hidden=true;$("#ratingText").value="";$("#ratingStatus").textContent="";
+ $("#ratingThread").textContent="";$("#sendRatingFeedback").disabled=false;ratingId=""
+}
 async function start(role){
  if(!CH.length||S.on||S.token)return;
  if(role==="ouvinte"&&!S.listenerBadge){await iniciarTreinamento();return}
  const badge=S.listenerBadge;clearSession();S.listenerBadge=badge;S.role=role;S.busy=false;rated=0;paint(0);
  document.querySelectorAll(".star").forEach(s=>s.disabled=false);
- $("#home").hidden=true;$("#sala").hidden=false;$("#live").hidden=true;$("#fim").hidden=true;$("#fila").hidden=false;$("#risk").hidden=true;$("#log").textContent="";
+ $("#home").hidden=true;$("#sala").hidden=false;$("#live").hidden=true;$("#fim").hidden=true;resetRatingFeedback();$("#fila").hidden=false;$("#risk").hidden=true;$("#log").textContent="";
  $("#listenerNotice").hidden=true;$("#listenerQueueNotice").hidden=role!=="ouvinte";
  $("#listenerBadgeDisplay").hidden=role!=="ouvinte";
  $("#filad").textContent="";$("#usarPersonagem").hidden=true;$("#cancelarFila").hidden=false;
@@ -118,7 +123,7 @@ $("#escutaCancelar").onclick=()=>{
 async function startCharacter(role){
  if(!CH.length||S.on||S.token)return;clearSession();S.role=role;S.busy=false;rated=0;paint(0);
  document.querySelectorAll(".star").forEach(s=>s.disabled=false);
- $("#home").hidden=true;$("#sala").hidden=false;$("#live").hidden=false;$("#fim").hidden=true;
+ $("#home").hidden=true;$("#sala").hidden=false;$("#live").hidden=false;$("#fim").hidden=true;resetRatingFeedback();
  $("#fila").hidden=true;$("#risk").hidden=true;$("#listenerNotice").hidden=role!=="ouvinte";
  $("#listenerQueueNotice").hidden=true;$("#listenerBadgeDisplay").hidden=true;$("#log").textContent="";
  await openCharacterChat(role)
@@ -228,15 +233,29 @@ $("#end").onclick=async()=>{
  if(S.token){try{await api("/api/chat/encerrar",{token:S.token})}catch(e){deleted=false}}
  clearSession();S.ctx=null;$("#stage").classList.remove("human");$("#simg").hidden=false;
  $("#log").textContent="";$("#inp").value="";$("#idl").textContent="ID temporário apagado";$("#mem").textContent="Conversa encerrada";
- $("#live").hidden=true;$("#fila").hidden=true;$("#fim").hidden=false;$("#fimt").textContent=deleted?"Conversa apagada.":"Sessão local encerrada.";
+ $("#live").hidden=true;$("#fila").hidden=true;$("#fim").hidden=false;resetRatingFeedback();$("#fimt").textContent=deleted?"Conversa apagada.":"Sessão local encerrada.";
  $("#obg").textContent=deleted?"":"Não foi possível confirmar a exclusão no servidor. Verifique a conexão.";
  $("#novo").hidden=true;rated=0;paint(0);document.querySelectorAll(".star").forEach(s=>s.disabled=false)};
-let rated=0;
 function paint(n){document.querySelectorAll(".star").forEach((s,i)=>{s.textContent=i<n?"★":"☆"})}
 (function(){const w=$("#stars");for(let i=1;i<=5;i++){const b=document.createElement("button");b.className="star";b.textContent="☆";b.setAttribute("aria-label",i+(i==1?" estrela":" estrelas"));
  b.onmouseenter=()=>{if(!rated)paint(i)};b.onmouseleave=()=>{if(!rated)paint(0)};
- b.onclick=async()=>{if(rated)return;try{await api("/api/chat/avaliar",{nota:i});rated=i;paint(i);$("#obg").textContent=`Obrigado! Você deu ${i} de 5. A avaliação é anônima: sem nome e sem ID.`;$("#novo").hidden=false;document.querySelectorAll(".star").forEach(s=>s.disabled=true)}
+ b.onclick=async()=>{if(rated)return;try{const result=await api("/api/chat/avaliar",{nota:i});rated=i;ratingId=result.id;paint(i);$("#obg").textContent=`Obrigado! Você deu ${i} de 5.`;$("#ratingPrompt").textContent=i<=3?"O que poderíamos melhorar? Deixe uma sugestão para ajudar a tornar o site melhor.":"O que você mais gostou no site?";$("#ratingFeedback").hidden=false;$("#ratingText").focus();document.querySelectorAll(".star").forEach(s=>s.disabled=true)}
   catch(e){$("#obg").textContent="Não foi possível registrar a avaliação. Tente novamente."}};w.append(b)}})();
+$("#ratingForm").onsubmit=async event=>{
+ event.preventDefault();
+ const texto=$("#ratingText").value.trim();
+ if(!texto||!rated)return;
+ $("#sendRatingFeedback").disabled=true;$("#ratingStatus").textContent="Enviando sua resposta…";
+ try{
+  await api("/api/chat/feedback",{id:ratingId,texto});
+  const message=document.createElement("p");message.className="b me";message.textContent=texto;$("#ratingThread").append(message);
+  $("#ratingText").value="";$("#ratingStatus").textContent="Resposta salva. Obrigado por compartilhar!";
+  $("#novo").hidden=false
+ }catch(e){
+  $("#ratingStatus").textContent=e.message==="400"?"Confira sua resposta e tente novamente.":"Não foi possível salvar sua resposta. Verifique a conexão e tente novamente.";
+  $("#sendRatingFeedback").disabled=false
+ }
+};
 $("#novo").onclick=()=>{$("#sala").hidden=true;$("#home").hidden=false;scrollTo({top:0})};
 addEventListener("pagehide",()=>{
  if(S.token&&navigator.sendBeacon){

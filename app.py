@@ -1,11 +1,20 @@
 """Mente em Foco: servidor Flask e conversas temporárias em memória."""
+import json
 import logging
+import os
+import urllib.error
+import urllib.parse
+import urllib.request
+import uuid
 
 from flask import Flask, jsonify, render_template, request
+from dotenv import load_dotenv
 
 import chat
 import escuta
 import logic
+
+load_dotenv()
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 64 * 1024  # corpo máximo de 64 KB
@@ -13,6 +22,72 @@ logging.getLogger("werkzeug").disabled = True
 logging.getLogger("gunicorn.access").disabled = True
 
 MAX_MSG = 400            # mesmo limite do campo de texto
+MAX_FEEDBACK = 1000
+
+
+class SupabaseNotConfigured(Exception):
+    """Supabase credentials are missing from the server environment."""
+
+
+class SupabaseError(Exception):
+    """Supabase request failed or returned an invalid response."""
+
+
+def _supabase_request(method, path, body=None, prefer=None):
+    base_url = app.config.get("SUPABASE_URL") or os.environ.get("SUPABASE_URL")
+    secret_key = app.config.get("SUPABASE_SECRET_KEY") or os.environ.get(
+        "SUPABASE_SECRET_KEY"
+    )
+    legacy_key = app.config.get("SUPABASE_SERVICE_ROLE_KEY") or os.environ.get(
+        "SUPABASE_SERVICE_ROLE_KEY"
+    )
+    api_key = secret_key or legacy_key
+    if not base_url or not api_key:
+        raise SupabaseNotConfigured
+    parsed_url = urllib.parse.urlsplit(base_url)
+    local_http = (
+        parsed_url.scheme == "http"
+        and parsed_url.hostname in {"localhost", "127.0.0.1", "::1"}
+    )
+    if (
+        (parsed_url.scheme != "https" and not local_http)
+        or not parsed_url.netloc
+        or parsed_url.path not in ("", "/")
+        or parsed_url.query
+        or parsed_url.fragment
+    ):
+        raise SupabaseError
+
+    headers = {"apikey": api_key, "Accept": "application/json"}
+    if legacy_key and not secret_key:
+        headers["Authorization"] = f"Bearer {legacy_key}"
+    data = None
+    if body is not None:
+        headers["Content-Type"] = "application/json"
+        data = json.dumps(body).encode("utf-8")
+    if prefer:
+        headers["Prefer"] = prefer
+
+    req = urllib.request.Request(
+        f"{base_url.rstrip('/')}/rest/v1/{path}",
+        data=data,
+        headers=headers,
+        method=method,
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=8) as response:
+            content = response.read()
+    except (urllib.error.URLError, TimeoutError) as error:
+        raise SupabaseError from error
+    if not content:
+        return []
+    try:
+        result = json.loads(content)
+    except (UnicodeDecodeError, json.JSONDecodeError) as error:
+        raise SupabaseError from error
+    if not isinstance(result, list):
+        raise SupabaseError
+    return result
 
 
 @app.after_request
@@ -206,9 +281,69 @@ def chat_avaliar():
     nota = _dados().get("nota")
     if isinstance(nota, bool) or not isinstance(nota, int) or not 1 <= nota <= 5:
         return jsonify({"error": "A nota deve ser um inteiro entre 1 e 5."}), 400
+    try:
+        rows = _supabase_request(
+            "POST",
+            "avaliacoes",
+            {"nota": nota},
+            prefer="return=representation",
+        )
+    except SupabaseNotConfigured:
+        app.logger.error("SUPABASE_URL e SUPABASE_SECRET_KEY não configurados.")
+        return jsonify({"error": "A avaliação não está disponível no momento."}), 503
+    except SupabaseError:
+        app.logger.exception("Não foi possível salvar a nota no Supabase.")
+        return jsonify({"error": "Não foi possível registrar a avaliação. Tente novamente."}), 502
+    if not rows or not isinstance(rows[0], dict) or not rows[0].get("id"):
+        app.logger.error("Supabase não retornou o ID da avaliação salva.")
+        return jsonify({"error": "Não foi possível registrar a avaliação. Tente novamente."}), 502
+    try:
+        rating_id = str(uuid.UUID(rows[0]["id"]))
+    except (ValueError, TypeError, AttributeError):
+        app.logger.error("Supabase retornou um ID de avaliação inválido.")
+        return jsonify({"error": "Não foi possível registrar a avaliação. Tente novamente."}), 502
     with chat.lock:
         chat.avaliacoes["soma"] += nota
         chat.avaliacoes["quantidade"] += 1
+    return jsonify({"ok": True, "id": rating_id})
+
+
+@app.post("/api/chat/feedback")
+def chat_feedback():
+    dados = _dados()
+    rating_id, texto = dados.get("id"), dados.get("texto")
+    if not isinstance(rating_id, str):
+        return jsonify({"error": "Identificador de avaliação inválido."}), 400
+    try:
+        rating_id = str(uuid.UUID(rating_id))
+    except ValueError:
+        return jsonify({"error": "Identificador de avaliação inválido."}), 400
+    if not isinstance(texto, str):
+        return jsonify({"error": "A resposta precisa ser texto."}), 400
+    texto = texto.strip()
+    if not texto:
+        return jsonify({"error": "Escreva uma resposta antes de enviar."}), 400
+    if len(texto) > MAX_FEEDBACK:
+        return jsonify({"error": f"A resposta deve ter no máximo {MAX_FEEDBACK} caracteres."}), 400
+
+    try:
+        rows = _supabase_request(
+            "PATCH",
+            "avaliacoes?" + urllib.parse.urlencode({
+                "id": f"eq.{rating_id}",
+                "sugestao": "is.null",
+            }),
+            {"sugestao": texto},
+            prefer="return=representation",
+        )
+    except SupabaseNotConfigured:
+        app.logger.error("SUPABASE_URL e SUPABASE_SECRET_KEY não configurados.")
+        return jsonify({"error": "O envio da resposta não está disponível no momento."}), 503
+    except SupabaseError:
+        app.logger.exception("Não foi possível salvar a resposta no Supabase.")
+        return jsonify({"error": "Não foi possível salvar sua resposta. Tente novamente."}), 502
+    if not rows:
+        return jsonify({"error": "Esta avaliação já recebeu uma resposta ou não foi encontrada."}), 409
     return jsonify({"ok": True})
 
 
