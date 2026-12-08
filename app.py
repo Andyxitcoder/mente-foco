@@ -226,22 +226,46 @@ def chat_enviar():
     texto = texto[:MAX_MSG].strip()
     if not texto:
         return jsonify({"error": "A mensagem não pode estar vazia."}), 400
+    kind = dados.get("kind")
+    topics = None
+    if kind is not None:
+        if kind != "reflection_summary":
+            return jsonify({"error": "Tipo de mensagem inválido."}), 400
+        recebidos = dados.get("topics")
+        dominios = {dominio["k"]: dominio for dominio in logic.Q}
+        if not isinstance(recebidos, list) or len(recebidos) > len(dominios):
+            return jsonify({"error": "Tópicos do resumo inválidos."}), 400
+        topics = []
+        vistos = set()
+        for topico in recebidos:
+            if not isinstance(topico, dict):
+                return jsonify({"error": "Tópicos do resumo inválidos."}), 400
+            chave, descricao = topico.get("key"), topico.get("text")
+            if (
+                chave not in dominios
+                or chave in vistos
+                or not isinstance(descricao, str)
+                or not descricao
+                or len(descricao) > 200
+            ):
+                return jsonify({"error": "Tópicos do resumo inválidos."}), 400
+            vistos.add(chave)
+            topics.append({"key": chave, "text": descricao})
 
     moderacao = logic.moderar(texto)
     if moderacao["blocked"]:
         return jsonify({"blocked": True})
+    if moderacao["risk"]:
+        return jsonify({"risk": True, "reply": logic.RISKMSG})
 
-    resultado = chat.enviar(token, texto)
+    resultado = chat.enviar(token, texto, kind=kind, topics=topics)
     if resultado is None:
         return jsonify({"error": "Token inválido."}), 401
     if resultado.get("erro") == "limite":
         return jsonify({"error": "Aguarde um segundo antes de enviar outra mensagem."}), 429
     if resultado.get("erro") == "encerrada":
         return jsonify({"error": "A conversa foi encerrada."}), 409
-    resposta = {"seq": resultado["seq"]}
-    if moderacao["risk"]:
-        resposta.update({"risk": True, "reply": logic.RISKMSG})
-    return jsonify(resposta)
+    return jsonify({"seq": resultado["seq"]})
 
 
 @app.get("/api/chat/mensagens")

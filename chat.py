@@ -1,6 +1,7 @@
 """Estado temporário e thread-safe das conversas entre colegas."""
 from collections import deque
 from cryptography.fernet import Fernet, InvalidToken
+import json
 import secrets
 import threading
 import time
@@ -128,7 +129,7 @@ def token_valido(token):
         return usuario is not None
 
 
-def enviar(token, texto):
+def enviar(token, texto, kind=None, topics=None):
     """Modera-se no chamador; cifra e guarda uma mensagem na sala."""
     agora = time.time()
     with lock:
@@ -143,11 +144,17 @@ def enviar(token, texto):
             return {"erro": "limite"}
         fernet = Fernet(chaves[sala_id])
         seq = len(sala["msgs"]) + 1
+        conteudo = texto
+        if kind == "reflection_summary":
+            conteudo = json.dumps(
+                {"text": texto, "topics": topics}, ensure_ascii=False
+            )
         sala["msgs"].append({
             "seq": seq,
             "de": usuario["id"],
-            "t": fernet.encrypt(texto.encode("utf-8")).decode("ascii"),
+            "t": fernet.encrypt(conteudo.encode("utf-8")).decode("ascii"),
             "ts": agora,
+            **({"kind": kind} if kind else {}),
         })
         _ultimo_envio[interno] = agora
         usuario["visto"] = agora
@@ -172,7 +179,14 @@ def mensagens(token, depois_de_seq=0):
                 texto = fernet.decrypt(msg["t"].encode("ascii")).decode("utf-8")
             except (InvalidToken, UnicodeDecodeError) as exc:
                 raise RuntimeError("Não foi possível descriptografar a conversa.") from exc
-            novas.append({**msg, "t": texto})
+            mensagem = {**msg, "t": texto}
+            if msg.get("kind") == "reflection_summary":
+                try:
+                    conteudo = json.loads(texto)
+                except json.JSONDecodeError as exc:
+                    raise RuntimeError("O resumo da reflexão está inválido.") from exc
+                mensagem.update({"t": conteudo["text"], "topics": conteudo["topics"]})
+            novas.append(mensagem)
         usuario["visto"] = time.time()
         return {"mensagens": novas}
 

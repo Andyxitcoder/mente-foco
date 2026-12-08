@@ -5,7 +5,7 @@ let CH=[],CFG=null;
 let rated=0,ratingId="";
 const S={ch:0,role:"estudante",id:"",token:"",msgs:[],voice:true,busy:false,on:false,n:0,ctx:null,
  human:false,lastSeq:0,seen:new Set(),poll:null,queuePoll:null,pollBusy:false,pollWarn:false,
- listenerBadge:"",trainingLoading:false};
+ listenerBadge:"",trainingLoading:false,reflectionSummary:"",reflectionTopics:[]};
 
 async function api(path,body,headers={}){
  const options={cache:"no-store",headers:{...headers}};
@@ -40,7 +40,7 @@ function say(t){if(!S.voice||!("speechSynthesis"in window))return;speechSynthesi
 document.querySelectorAll("[data-role]").forEach(b=>b.onclick=()=>start(b.dataset.role));
 document.querySelectorAll("[data-bot-role]").forEach(b=>b.onclick=()=>startCharacter(b.dataset.botRole));
 function stopPolling(){clearInterval(S.poll);clearInterval(S.queuePoll);S.poll=S.queuePoll=null}
-function clearSession(){stopPolling();S.msgs=[];S.id="";S.token="";S.on=false;S.human=false;S.lastSeq=0;S.seen.clear();S.n=0;S.pollBusy=false;S.pollWarn=false;S.listenerBadge=""}
+function clearSession(){stopPolling();S.msgs=[];S.id="";S.token="";S.on=false;S.human=false;S.lastSeq=0;S.seen.clear();S.n=0;S.pollBusy=false;S.pollWarn=false;S.listenerBadge="";S.reflectionSummary="";S.reflectionTopics=[]}
 function resetRatingFeedback(){
  $("#ratingFeedback").hidden=true;$("#ratingText").value="";$("#ratingStatus").textContent="";
  $("#ratingThread").textContent="";$("#sendRatingFeedback").disabled=false;ratingId=""
@@ -48,7 +48,7 @@ function resetRatingFeedback(){
 async function start(role){
  if(!CH.length||S.on||S.token)return;
  if(role==="ouvinte"&&!S.listenerBadge){await iniciarTreinamento();return}
- const badge=S.listenerBadge;clearSession();S.listenerBadge=badge;S.role=role;S.busy=false;rated=0;paint(0);
+ const badge=S.listenerBadge,reflectionSummary=S.reflectionSummary,reflectionTopics=S.reflectionTopics;clearSession();S.listenerBadge=badge;S.reflectionSummary=reflectionSummary;S.reflectionTopics=reflectionTopics;S.role=role;S.busy=false;rated=0;paint(0);
  document.querySelectorAll(".star").forEach(s=>s.disabled=false);
  $("#home").hidden=true;$("#sala").hidden=false;$("#live").hidden=true;$("#fim").hidden=true;resetRatingFeedback();$("#fila").hidden=false;$("#risk").hidden=true;$("#log").textContent="";
  $("#listenerNotice").hidden=true;$("#listenerQueueNotice").hidden=role!=="ouvinte";
@@ -144,19 +144,33 @@ async function checkQueue(){
  }catch(e){clearInterval(S.queuePoll);S.queuePoll=null;$("#filat").textContent="Não foi possível consultar a fila.";
   $("#filad").textContent="Verifique sua conexão. Você pode cancelar e tentar novamente."}
 }
-function openHumanChat(){
+async function openHumanChat(){
+ if(S.human)return;
  S.human=true;S.on=true;S.lastSeq=0;S.seen.clear();S.pollWarn=false;$("#fila").hidden=true;$("#live").hidden=false;
+ $("#reflectionSummaryPanel").hidden=true;$("#reflectionSummaryTopics").textContent="";$("#live").classList.remove("has-summary");
  $("#listenerNotice").hidden=S.role!=="ouvinte";$("#listenerQueueNotice").hidden=true;
  $("#stage").classList.add("human");$("#stage").style.setProperty("--c","#B8EBD3");$("#simg").hidden=true;
  $("#who").textContent=S.role==="estudante"?"Colega ouvinte":"Colega estudante";mem();
- $("#log").textContent="";S.poll=setInterval(pollMessages,1500);pollMessages();$("#inp").focus()
+ $("#log").textContent="";
+ if(S.reflectionSummary){
+  const summary=S.reflectionSummary,topics=S.reflectionTopics;S.reflectionSummary="";S.reflectionTopics=[];$("#inp").disabled=true;
+  try{
+   const result=await api("/api/chat/enviar",{token:S.token,text:summary,kind:"reflection_summary",topics});
+   if(result.blocked)sys("O resumo não pôde ser enviado pela moderação.");
+   else{
+    if(result.risk){$("#risk").hidden=false;add("bot",result.reply);say(result.reply)}
+   }
+  }catch(e){sys("Não foi possível confirmar o envio do resumo. Você pode continuar a conversa sem ele.")}
+  finally{$("#inp").disabled=false}
+ }
+ S.poll=setInterval(pollMessages,1500);pollMessages();$("#inp").focus()
 }
 $("#cancelarFila").onclick=async()=>{
  if(S.token){try{await api("/api/chat/sair-da-fila",{token:S.token})}catch(e){$("#filad").textContent="Não foi possível confirmar o cancelamento. Verifique a conexão e tente novamente.";return}}
  clearSession();$("#sala").hidden=true;$("#home").hidden=false;$("#home").scrollIntoView({behavior:"smooth"})
 };
 async function openCharacterChat(role){
- S.role=role;S.human=false;S.on=true;S.msgs=[];S.n=0;$("#fila").hidden=true;$("#live").hidden=false;
+ S.role=role;S.human=false;S.on=true;S.msgs=[];S.n=0;S.reflectionSummary="";$("#fila").hidden=true;$("#live").hidden=false;
  $("#stage").classList.remove("human");$("#simg").hidden=false;
  const c=CH[S.ch];$("#stage").style.setProperty("--c",c.c);$("#simg").src=c.img;$("#who").textContent=c.n;
  $("#idl").textContent="Conversa com personagem";mem();
@@ -172,7 +186,27 @@ $("#usarPersonagem").onclick=async()=>{
 };
 function renderHuman(msg,advance=true){
  if(advance)S.lastSeq=Math.max(S.lastSeq,msg.seq);if(S.seen.has(msg.seq))return;S.seen.add(msg.seq);
+ if(msg.kind==="reflection_summary"){
+  if(S.role==="ouvinte")showReflectionSummary(msg.topics);
+  return;
+ }
  const own=msg.de===S.id;add(own?"me":"bot",msg.t);if(!own)say(msg.t)
+}
+function fillReflectionTopics(container,topics){
+ container.textContent="";
+ const domains=new Map(CFG.reflexao.q.map(domain=>[domain.k,domain]));
+ topics.forEach(topic=>{
+  const domain=domains.get(topic.key);if(!domain)return;
+  const section=document.createElement("section"),title=document.createElement("h3"),text=document.createElement("p");
+  section.className="reflection-topic";section.style.setProperty("--topic-color",domain.c);
+  title.textContent=domain.t;text.textContent=topic.text;section.append(title,text);container.append(section)
+ })
+}
+function showReflectionSummary(topics){
+ fillReflectionTopics($("#reflectionSummaryTopics"),topics);
+ const empty=$("#reflectionSummaryEmpty");empty.hidden=topics.length>0;
+ empty.textContent="O estudante preferiu não responder perguntas na reflexão.";
+ $("#reflectionSummaryPanel").hidden=false;$("#live").classList.add("has-summary")
 }
 async function pollMessages(){
  if(!S.token||!S.human||!S.on||S.pollBusy)return;S.pollBusy=true;
@@ -200,14 +234,16 @@ async function send(raw){const t=raw.trim();if(!t||S.busy||!S.on)return;S.busy=t
    let r;try{r=await api("/api/chat/enviar",{token:S.token,text:t})}catch(e){
     if(e.message==="401")otherEnded();else sys(e.message==="429"?"Aguarde um segundo antes de enviar outra mensagem.":"Não foi possível enviar. Tente novamente.");return}
    if(r.blocked){sys("Mensagem bloqueada: ofensas e incentivo à morte ou à autoagressão não são permitidos.");return}
-   $("#inp").value="";renderHuman({seq:r.seq,de:S.id,t,ts:Date.now()/1000},false);
-   if(r.risk){$("#risk").hidden=false;add("bot",r.reply);say(r.reply)}
+   $("#inp").value="";
+   if(r.risk){$("#risk").hidden=false;add("bot",r.reply);say(r.reply);return}
+   renderHuman({seq:r.seq,de:S.id,t,ts:Date.now()/1000},false);
    return
   }
   let m;try{m=await api("/api/moderar",{text:t})}catch(e){sys("Sem conexão com o servidor. Tente de novo.");return}
   if(m.blocked){sys("Mensagem bloqueada: ofensas e incentivo à morte ou à autoagressão não são permitidos.");return}
-  $("#inp").value="";add("me",t);
+  $("#inp").value="";
   if(m.risk){$("#risk").hidden=false;add("bot",m.reply);say(m.reply);return}
+  add("me",t);
   const d=document.createElement("div");d.className="b bot";d.textContent="…";$("#log").append(d);
   let r;try{r=(await api("/api/responder",{ch:S.ch,role:S.role,n:S.n++,text:t})).text}catch(e){r=null}
   d.remove();if(r){add("bot",r);say(r)}else sys("Sem conexão com o servidor. Tente de novo.")
@@ -279,6 +315,7 @@ function draw(){const Q=Qs(),d=Q[st],box=$("#dom");box.textContent="";box.style.
  $("#rnext").textContent=st===Q.length-1?"Ver minha sugestão":"Continuar"}
 async function result(){
  try{R=await api("/api/reflexao",{answers:A})}catch(e){$("#prog").textContent="Sem conexão com o servidor. Tente de novo.";return}
+ $("#shr").checked=false;fillReflectionTopics($("#sharePreview"),R.summary_topics);$("#sharePreview").hidden=true;
  const box=$("#rsug");box.textContent="";
  $("#rsafe").hidden=!R.safety;$("#rskip").hidden=!R.skip;$("#hp").textContent=R.hp;$("#rlead").textContent=R.lead;
  R.sugestoes.forEach(s=>{const sec=document.createElement("div"),h=document.createElement("h3"),p=document.createElement("p"),ul=document.createElement("ul");
@@ -289,8 +326,8 @@ $("#rgo").onclick=()=>show(0);
 $("#rback").onclick=()=>show(st-1);
 $("#rnext").onclick=()=>st===Qs().length-1?result():show(st+1);
 $("#clr").onclick=()=>{A={};R=null;S.ctx=null;show(-1)};
-// levar só os temas (nunca respostas ou números) para a conversa
-$("#toChat").onclick=()=>{const c=R&&R.ctx;S.ctx=c&&$("#shr").checked&&(c.areas.length||c.safety)?{areas:c.areas,safety:c.safety}:null;tab(1);start("estudante")};
+$("#shr").onchange=()=>{$("#sharePreview").hidden=!$("#shr").checked};
+$("#toChat").onclick=()=>{const c=R&&R.ctx,share=$("#shr").checked;S.ctx=c&&share&&(c.areas.length||c.safety)?{areas:c.areas,safety:c.safety}:null;S.reflectionSummary=share&&R?R.summary:"";S.reflectionTopics=share&&R?R.summary_topics:[];tab(1);start("estudante")};
 
 // ---------- respirar agora
 const B={t:[],iv:0,run:false,voice:true,again:false,N:6},RM=matchMedia("(prefers-reduced-motion:reduce)").matches;

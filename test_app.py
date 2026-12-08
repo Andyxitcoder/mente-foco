@@ -69,6 +69,11 @@ class Testes(unittest.TestCase):
             "Às vezes eu QUERO morrer",
             "Tenho vontade de me matar",
             "Estou pensando em me suicidar",
+            "Planejo me matar",
+            "Penso em tirar a própria vida",
+            "Quero acabar comigo",
+            "Não tenho vontade de viver",
+            "Estou pensando em automutilação",
             "Não vejo sentido em continuar",
             "Quero deixar de existir",
             "Vou acabar com a minha vida",
@@ -185,6 +190,43 @@ class Testes(unittest.TestCase):
         self.assertEqual(r["ctx"]["areas"], ["humor", "ansiedade"])
         self.assertEqual(r["hp"], logic.HP[3])
         self.assertNotIn("0.", str(r["lead"]))
+
+    def test_reflexao_gera_resumo_qualitativo_sem_valores(self):
+        ans = {"humor": ["2", "1", None, None, None], "sens": ["1", "0"]}
+        resultado = self.post("/api/reflexao", {"answers": ans})
+        resumo = resultado["summary"]
+        topicos = {topic["key"]: topic["text"] for topic in resultado["summary_topics"]}
+        self.assertEqual(topicos["humor"], "mudanças em muitos dias")
+        self.assertEqual(
+            topicos["sens"],
+            "pensamentos de não querer estar aqui ou de se machucar em alguns dias",
+        )
+        self.assertLessEqual(len(resumo), appmod.MAX_MSG)
+        for valor in ("0", "1", "2", "3"):
+            self.assertNotIn(valor, resumo)
+        respostas_completas = {
+            dominio["k"]: ["3"] * len(dominio["q"]) for dominio in logic.Q
+        }
+        resumo_completo = logic.resumir(respostas_completas)
+        self.assertLessEqual(len(resumo_completo["text"]), appmod.MAX_MSG)
+        self.assertEqual(len(resumo_completo["topics"]), len(logic.Q))
+
+    def test_resumo_reflexao_e_entregue_com_topicos_estruturados(self):
+        estudante, ouvinte = self.parear()
+        resumo = logic.resultado({"humor": ["2"], "escola": ["1"]})
+        envio = self.c.post("/api/chat/enviar", json={
+            "token": estudante["token"],
+            "text": resumo["summary"],
+            "kind": "reflection_summary",
+            "topics": resumo["summary_topics"],
+        })
+        self.assertEqual(envio.status_code, 200)
+        mensagens = self.c.get(
+            "/api/chat/mensagens?depois=0",
+            headers={"X-Token": ouvinte["token"]},
+        ).get_json()["mensagens"]
+        self.assertEqual(mensagens[0]["kind"], "reflection_summary")
+        self.assertEqual(mensagens[0]["topics"], resumo["summary_topics"])
 
     def test_treinamento_de_escuta_pontua_no_servidor(self):
         quiz = self.c.get("/api/escuta/quiz").get_json()
@@ -332,13 +374,20 @@ class Testes(unittest.TestCase):
         self.assertEqual(recebidas, [])
 
     def test_mensagem_de_risco_devolve_contato_cvv(self):
-        estudante, _ = self.parear()
+        estudante, ouvinte = self.parear()
         r = self.c.post("/api/chat/enviar", json={
             "token": estudante["token"], "text": "Não quero existir."
         }).get_json()
         self.assertTrue(r["risk"])
+        self.assertNotIn("seq", r)
+        self.assertIn("não foi enviada para o colega", r["reply"])
         self.assertIn("188", r["reply"])
         self.assertIn("cvv.org.br", r["reply"])
+        recebidas = self.c.get(
+            "/api/chat/mensagens?depois=0",
+            headers={"X-Token": ouvinte["token"]},
+        ).get_json()["mensagens"]
+        self.assertEqual(recebidas, [])
 
     def test_limite_de_caracteres_e_taxa_de_envio(self):
         estudante, ouvinte = self.parear()

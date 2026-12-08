@@ -85,6 +85,12 @@
           <button class="btn alt sm" id="end">Encerrar e apagar tudo</button>
         </div>
       </div>
+      <aside class="reflection-summary" id="reflectionSummaryPanel" hidden aria-labelledby="reflectionSummaryTitle">
+        <h2 id="reflectionSummaryTitle">Resumo da reflexão</h2>
+        <p class="note">Compartilhado pelo estudante sobre as últimas duas semanas.</p>
+        <div id="reflectionSummaryTopics"></div>
+        <p class="note" id="reflectionSummaryEmpty" hidden></p>
+      </aside>
     </div>
     <div id="fim" class="center" hidden>
       <h2 id="fimt">Conversa apagada.</h2>
@@ -124,7 +130,7 @@
       <p class="lead">Um momento só seu para olhar como você tem andado nas últimas duas semanas. Não é prova, não tem resposta certa e não gera nota.</p>
       <ul class="pts">
         <li>São poucas telas curtas, uma de cada vez. Você pode pular qualquer pergunta e parar quando quiser.</li>
-        <li>Suas respostas ficam só nesta aba. No final, você escolhe se quer levar os temas (nunca as respostas) para a conversa com o ouvinte.</li>
+        <li>Suas respostas ficam só nesta aba. No final, você pode escolher se quer compartilhar um resumo com o ouvinte.</li>
         <li>Isso não é diagnóstico. É um jeito de pensar no que pode te ajudar agora.</li>
       </ul>
       <div class="go"><button class="btn" id="rgo">Começar</button><button class="btn alt" id="rbr1">Respirar antes</button></div>
@@ -141,7 +147,8 @@
       <div id="rsug"></div>
       <div class="help"><b>Sobre buscar apoio profissional</b><p id="hp"></p></div>
       <p class="note" id="rskip" hidden>Você preferiu não responder algumas perguntas, e tudo bem. Se um dia precisar, o 188 está sempre disponível.</p>
-      <label class="share"><input type="checkbox" id="shr" checked><span>Levar os temas (sem respostas e sem números) para o ouvinte, para a conversa começar mais perto do que importa. Você pode desmarcar.</span></label>
+      <label class="share"><input type="checkbox" id="shr"><span>Compartilhar com o ouvinte um resumo qualitativo das respostas (sem respostas item a item nem pontuação). Ele será enviado como primeira mensagem após o pareamento e pode mencionar a questão delicada se você a respondeu. A conversa com personagem recebe apenas os temas gerais.</span></label>
+      <div class="reflection-summary" id="sharePreview" hidden aria-label="Prévia dos tópicos compartilhados"></div>
       <div class="go"><button class="btn" id="toChat">Conversar com um ouvinte</button><button class="btn alt" id="rbr2">Respirar agora</button><button class="btn alt" id="clr">Apagar respostas</button></div>
       <p class="note">Isto não é um diagnóstico nem substitui psicólogo, psiquiatra ou médico. As perguntas se inspiram em escalas usadas na ciência, mas esta versão não é um instrumento validado.</p>
     </section>

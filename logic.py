@@ -40,23 +40,32 @@ ABUSE = re.compile(
 )
 SELF = re.compile(r"(me sinto|eu sou|sou|me acho)\s+(um|uma)?\s*$")
 RISK = re.compile(
-    r"(quero morrer|(?:vou|quero|penso em|pensando em|tenho vontade de) me matar|"
-    r"(?:queria|tenho vontade de|estou com vontade de) morrer(?! de (?:rir|vergonha))|"
-    r"nao quero mais viver|nao aguento mais viver|nao quero continuar vivendo|"
+    r"(quero morrer|"
+    r"(?:quero|queria|vou|penso em|pensando em|estou pensando em|"
+    r"tenho vontade de|planejo|pretendo) me matar|"
+    r"(?:quero|queria|vou|penso em|pensando em|estou pensando em|"
+    r"tenho vontade de|planejo|pretendo) me suicid\w*|"
+    r"(?:queria|tenho vontade de|estou com vontade de) morrer"
+    r"(?! de (?:rir|vergonha))|"
+    r"nao quero (?:mais )?(?:viver|continuar)|nao aguento mais viver|"
+    r"nao tenho (?:mais )?(?:vontade|motivo|razao) de viver|"
+    r"sem (?:vontade|motivo|razao) de viver|"
     r"tirar (a )?(minha|propria) vida|acabar com (tudo|minha vida|a minha vida)|"
-    r"vou acabar com a minha vida|me machucar|me cortar|me ferir|"
-    r"automutila|quero sumir|sumir pra sempre|quero desaparecer pra sempre|"
+    r"(?:vou|quero|queria) acabar comigo|dar cabo (?:de mim|da minha vida)|"
+    r"me machucar|me cortar|me ferir|"
+    r"automutil\w*|autoagress\w*|autoles\w*|"
+    r"quero sumir|sumir pra sempre|quero desaparecer pra sempre|"
     r"nao quero existir|nao quero mais existir|quero deixar de existir|"
     r"nao quero mais estar aqui|nao vejo sentido em (viver|continuar)|"
-    r"pensando em suicid\w*|pensando em me suicid\w*|"
+    r"suicid\w*|"
     r"(?:ideacao|pensamentos?) suicid\w*|melhor sem mim|"
     r"nao tenho motivo pra viver|nao ha razao pra viver|"
     r"overdose|estou em perigo|nao estou segur[oa]|preciso de ajuda urgente)"
 )
 RISKMSG = (
-    "Sinto muito que esteja tão difícil. Você não está sozinho. Ligue agora para "
-    "o 188, o CVV, gratuito e 24 horas, ou converse por chat em cvv.org.br. "
-    "Se puder, fale também com um adulto de confiança."
+    "Sua mensagem não foi enviada para o colega. Sinto muito que esteja tão difícil. "
+    "Você não está sozinho. Ligue agora para o 188, o CVV, gratuito e 24 horas, ou "
+    "converse por chat em cvv.org.br. Se puder, fale também com um adulto de confiança."
 )
 
 
@@ -303,6 +312,7 @@ def calcular(respostas: dict) -> dict:
 def resultado(respostas: dict) -> dict:
     """Resultado pronto para a tela. Os números nunca saem do servidor."""
     R = calcular(respostas)
+    resumo = resumir(respostas)
     nomes = " e ".join(LB[k] for k in R["areas"])
     if R["areas"]:
         lead = (f"Nestas duas semanas, o que apareceu com mais força foi {nomes}. Isso não é um "
@@ -316,9 +326,40 @@ def resultado(respostas: dict) -> dict:
              + ", ".join(FORCA[k] for k in R["strong"]) + ". Isso é um recurso seu.") if R["strong"] else ""
     return {
         "safety": R["safety"], "skip": R["skip"], "lead": lead, "sugestoes": sugestoes,
-        "forca": forca, "hp": HP[R["l"]],
+        "forca": forca, "hp": HP[R["l"]], "summary": resumo["text"],
+        "summary_topics": resumo["topics"],
         "ctx": {"areas": R["areas"], "l": R["l"], "safety": R["safety"]},
     }
+
+
+def resumir(respostas: dict) -> dict:
+    """Cria um resumo qualitativo sem divulgar valores ou pontuação."""
+    respostas = respostas if isinstance(respostas, dict) else {}
+    descricoes = {
+        "humor": "mudanças",
+        "ansiedade": "preocupações",
+        "sono": "sinais",
+        "escola": "cobranças",
+        "relacoes": "dificuldades",
+        "sens": "pensamentos de não querer estar aqui ou de se machucar",
+        "bem": "momentos positivos",
+    }
+    partes = []
+    topicos = []
+    for dominio in Q:
+        valores, _ = _valores(respostas.get(dominio["k"]), len(dominio["q"]))
+        if not valores:
+            continue
+        maior_frequencia = max(valores)
+        if maior_frequencia:
+            texto = f"{descricoes[dominio['k']]} em {OPTS[maior_frequencia].lower()}"
+        else:
+            texto = f"Não indiquei {descricoes[dominio['k']]}"
+        partes.append(f"{dominio['t']}: {texto.lower()}")
+        topicos.append({"key": dominio["k"], "text": texto})
+    inicio = "Resumo da reflexão: "
+    texto = inicio + ("; ".join(partes) if partes else "preferi não responder") + "."
+    return {"text": texto, "topics": topicos}
 
 
 # ------------------------------------------------------------- contexto
