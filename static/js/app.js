@@ -307,12 +307,24 @@ function show(n){st=n;const N=Qs().length;$("#rin").hidden=n!==-1;$("#rstep").hi
 function draw(){const Q=Qs(),d=Q[st],box=$("#dom");box.textContent="";box.style.setProperty("--c",d.c);
  $("#prog").textContent=`Parte ${st+1} de ${Q.length}`;
  const h=document.createElement("h3"),p=document.createElement("p");h.textContent=d.t;p.className="lead";p.textContent=d.i;box.append(h,p);
- A[d.k]=A[d.k]||[];const OP=CFG.reflexao.opts,opts=d.sens?[...OP,CFG.reflexao.skip]:OP;
+ A[d.k]=A[d.k]||[];const OP=CFG.reflexao.opts,opts=OP;
  d.q.forEach((q,qi)=>{const f=document.createElement("fieldset"),l=document.createElement("legend"),o=document.createElement("div");l.textContent=q;o.className="opts";
-  opts.forEach((x,v)=>{const val=v===4?"x":String(v),lb=document.createElement("label"),r=document.createElement("input"),sp=document.createElement("span");
-   r.type="radio";r.name=`q${st}_${qi}`;r.value=val;r.checked=A[d.k][qi]===val;r.onchange=()=>{A[d.k][qi]=val};sp.textContent=x;lb.append(r,sp);o.append(lb)});
+  opts.forEach((x,v)=>{const val=String(v),lb=document.createElement("label"),r=document.createElement("input"),sp=document.createElement("span");
+   r.type="radio";r.name=`q${st}_${qi}`;r.value=val;r.required=true;r.checked=A[d.k][qi]===val;r.onchange=()=>{A[d.k][qi]=val;updateRNext()};sp.textContent=x;lb.append(r,sp);o.append(lb)});
   f.append(l,o);box.append(f)});
- $("#rnext").textContent=st===Q.length-1?"Ver minha sugestão":"Continuar"}
+ $("#rnext").textContent=st===Q.length-1?"Ver minha sugestão":"Continuar";updateRNext()}
+function updateRNext(){const d=Qs()[st];if(!d){$("#rnext").disabled=true;return}
+ const complete=d.q.every((_,qi)=>["0","1","2","3"].includes(A[d.k]?.[qi]));
+ $("#rnext").disabled=!complete;
+}
+function ensureCompleteCurrent(){const d=Qs()[st];if(!d)return true
+ const fieldsets=$("#dom").querySelectorAll("fieldset");
+ const missing=d.q.findIndex((_,qi)=>!["0","1","2","3"].includes(A[d.k]?.[qi]));
+ if(missing<0)return true;
+ $("#prog").textContent=`Parte ${st+1} de ${Qs().length} — responda todas as perguntas desta parte.`;
+ fieldsets[missing]?.querySelector("input")?.focus();
+ return false
+}
 async function result(){
  try{R=await api("/api/reflexao",{answers:A})}catch(e){$("#prog").textContent="Sem conexão com o servidor. Tente de novo.";return}
  $("#shr").checked=false;fillReflectionTopics($("#sharePreview"),R.summary_topics);$("#sharePreview").hidden=true;
@@ -324,7 +336,7 @@ async function result(){
  show(Qs().length)}
 $("#rgo").onclick=()=>show(0);
 $("#rback").onclick=()=>show(st-1);
-$("#rnext").onclick=()=>st===Qs().length-1?result():show(st+1);
+$("#rnext").onclick=()=>{if(!ensureCompleteCurrent())return;st===Qs().length-1?result():show(st+1)};
 $("#clr").onclick=()=>{A={};R=null;S.ctx=null;show(-1)};
 $("#shr").onchange=()=>{$("#sharePreview").hidden=!$("#shr").checked};
 $("#toChat").onclick=()=>{const c=R&&R.ctx,share=$("#shr").checked;S.ctx=c&&share&&(c.areas.length||c.safety)?{areas:c.areas,safety:c.safety}:null;S.reflectionSummary=share&&R?R.summary:"";S.reflectionTopics=share&&R?R.summary_topics:[];tab(1);start("estudante")};

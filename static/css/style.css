@@ -99,6 +99,7 @@ legend{padding:0;margin-bottom:.45rem;font-weight:600;font-size:.98rem}
 .opts span{display:block;padding:.35rem .8rem;border-radius:999px;box-shadow:inset 0 0 0 2px var(--line);font-size:.88rem;background:var(--card)}
 .opts input:checked+span{background:var(--ink);color:var(--bg);box-shadow:none}
 .opts input:focus-visible+span{outline:3px solid var(--ink);outline-offset:2px}
+.btn:disabled{opacity:.45;cursor:not-allowed;transform:none}
 #res{margin-top:2.5rem;padding-top:1rem;border-top:2px solid var(--ink)}
 .score{font:800 clamp(4.5rem,18vw,9rem)/1 "Bricolage Grotesque",sans-serif;letter-spacing:-.05em}
 .score small{font-size:1.5rem;letter-spacing:0;color:var(--mut);margin-left:.3rem}

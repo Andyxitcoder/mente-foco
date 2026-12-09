@@ -206,7 +206,7 @@ Q = [
         "Você viveu situações em que foi deixado de lado ou virou piada de um jeito que machucou."]},
     {"k": "sens", "t": "Momentos mais pesados", "c": "#FFD98A", "w": 0, "sens": True,
      "i": ("Estas duas perguntas são feitas a todo mundo, porque muita gente passa por isso em "
-           "silêncio e falar ajuda. Sentir isso não é fraqueza. Você pode pular. Se precisar de "
+           "silêncio e falar ajuda. Sentir isso não é fraqueza. Responda às duas perguntas. Se precisar de "
            "alguém agora: 188 (CVV, 24 h)."),
      "q": ["Passou pela sua cabeça o desejo de não estar mais aqui.",
            "Passou pela sua cabeça a ideia de se machucar de propósito."]},
